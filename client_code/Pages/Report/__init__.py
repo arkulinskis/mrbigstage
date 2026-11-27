@@ -5,7 +5,7 @@ from anvil import *
 from anvil.js import window
 
 from ._anvil_designer import ReportTemplate
-from ... import mb, router, state
+from ... import lifetime, mb, router, state
 
 FACES = ["", "😌", "🙂", "😬", "😰", "😱"]
 
@@ -144,6 +144,10 @@ class Report(ReportTemplate):
         fw = m.get("filler_words") or {}
         self.fillers_part.visible = bool(fw)
         self.fillers_panel.items = [{"text": "“%s” × %s" % (w, fw[w]), "kind": "warn"} for w in sorted(fw, key=lambda k: -fw[k])]
+        # the full numbers are part of lifetime access (always shown while the gate is off)
+        full = lifetime.unlocked()
+        self.numbers_part.visible = full
+        self.full_lock.visible = not full
         # notes / sign up
         self.guest_part.visible = bool(d.get("guest"))
         self.notes_part.visible = not d.get("guest")
@@ -154,6 +158,10 @@ class Report(ReportTemplate):
             self.note_box.text = d.get("reflection") or ""
             state.set_control_attr(self.note_box, "aria-label", "Notes to self")
             state.set_control_attr(self.note_box, "maxlength", "1000")
+
+    @handle("full_button", "click")
+    def full_button_click(self, **event_args):
+        lifetime.offer("Full coaching reports")
 
     @handle("save_note_button", "click")
     def save_note_button_click(self, **event_args):

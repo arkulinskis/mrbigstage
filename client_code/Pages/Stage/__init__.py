@@ -3,7 +3,7 @@ import anvil.js
 from anvil.js import window
 
 from ._anvil_designer import StageTemplate
-from ... import mb, state
+from ... import lifetime, mb, router, state
 
 
 class Stage(StageTemplate):
@@ -22,6 +22,11 @@ class Stage(StageTemplate):
         if self._mounted is not None:
             return
         me = state.me()
+        if me and not lifetime.unlocked():  # 3 rehearsals a week for free people (only once the lifetime gate is on)
+            r = state.call_quiet("rehearsals_this_week") or {}
+            if r.get("locked") and not lifetime.gate("Unlimited rehearsals"):
+                router.go("home")
+                return
         ctx = mb.js({"args": [self.ref], "me": me})
         self._mounted = window.MB.mountStage(self.dom_nodes["view"], ctx)
 

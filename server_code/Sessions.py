@@ -13,7 +13,27 @@ import anvil.tables as tables
 import anvil.tables.query as tq
 
 from . import common as C
-from . import content, DemoData, Scoring, Talks
+from . import content, DemoData, Lifetime, Scoring, Talks
+
+FREE_PER_WEEK = 3   # lifetime access (Lifetime.py): free people get 3 rehearsals in any 7 days once the gate is on
+
+
+def week_sessions(me):
+    """Saved sessions in the last 7 days (the free rehearsal limit)."""
+    since = C.now() - dt.timedelta(days=7)
+    return len(app_tables.sessions.search(user=me, created=tq.greater_than(since)))
+
+
+def rehearsal_locked(me):
+    return me is not None and not Lifetime.unlocked(me) and week_sessions(me) >= FREE_PER_WEEK
+
+
+@anvil.server.callable(require_user=True)
+def rehearsals_this_week():
+    """{used, free, locked}: the stage asks before it opens (only once the lifetime gate is on)."""
+    me = C.require_user()
+    used = week_sessions(me)
+    return {"used": used, "free": FREE_PER_WEEK, "locked": rehearsal_locked(me)}
 
 KINDS = {"talk", "drill", "impromptu", "sample"}
 MODES = {"vr", "ar", "flat"}
@@ -90,6 +110,8 @@ def get_stage(ref):
     """What the stage needs for a talk id, 'sample', 'drill:<key>' or 'free'. Guests may use the sample and drills."""
     me = C.me()
     ref = ref if isinstance(ref, str) else "sample"
+    if rehearsal_locked(me):
+        return C.fail(Lifetime.LOCKED_MESSAGE)
     out = {"prefs": prefs_of(me), "signed_in": me is not None, "talk": None, "drill": None, "previous": None}
     if ref.startswith("drill:"):
         d = content.drill(ref[6:])
@@ -210,6 +232,8 @@ def save_session(payload):
         return C.fail("Nothing to save.")
     if C.rate_limited("save_session", 60, 3600):
         return C.fail("That's a lot of sessions in one hour. Rest your voice and try again later.")
+    if rehearsal_locked(me):
+        return C.fail(Lifetime.LOCKED_MESSAGE)
     p = _payload(payload)
     s = Scoring.score(payload.get("metrics"))
     m = s["metrics"]
@@ -262,6 +286,8 @@ def get_report(sid):
     d.update(parts=p, metrics=m, timeline=r["timeline"] or {}, reflection=r["reflection"] or "",
              band=content.band(r["confidence"]) if r["confidence"] is not None else None,
              tips=Scoring.tips(p, m, f), strengths=Scoring.strengths(p), facts=f, mood=r["mood"])
+    if not Lifetime.unlocked(me):  # the full numbers (pace, fillers, pauses, gaze) are part of lifetime access
+        d.update(metrics={k: m[k] for k in ("secs",) if k in m}, facts={}, full=False)
     q = {"user": r["user"]}
     if r["talk"]:
         q["talk"] = r["talk"]
@@ -305,7 +331,14 @@ def list_sessions(limit=60):
     me = C.require_user()
     limit = int(limit) if isinstance(limit, (int, float)) and not isinstance(limit, bool) else 60
     rows = list(app_tables.sessions.search(tables.order_by("created", ascending=False), user=me))
+    if not Lifetime.unlocked(me):  # the history is part of lifetime access: free people see the last 7 days
+        since = C.now() - dt.timedelta(days=7)
+        rows = [r for r in rows if r["created"] and _aware_dt(r["created"]) > since]
     return {"sessions": [session_summary(r) for r in rows[:max(1, min(500, limit))]], "total": len(rows)}
+
+
+def _aware_dt(v):
+    return v if v.tzinfo else v.replace(tzinfo=dt.timezone.utc)
 
 
 # ------------------------------------------------------------------------------------------------ progress

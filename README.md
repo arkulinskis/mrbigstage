@@ -41,6 +41,21 @@ conference talk, or just stage fright. Built on [Anvil](https://anvil.works).
 
 **Privacy:** the voice is analysed in the browser; only numbers are saved. Recordings stay in the browser (IndexedDB, last 12). The transcript (opt-in) uses the browser's speech service and only counts words.
 
+## Lifetime access ($34)
+
+Off until the App Secret `stripe_secret_key` is set: until then everything stays free, with no prices or locks.
+Setup: `APP_MAKER/money/lifetime/STRIPE_SETUP.md`. Code: `server_code/Lifetime.py` + `lifetime_config.py`,
+`client_code/lifetime.py`, `Dialogs/LifetimeOffer` + `LifetimeSales` (Admin -> Overview -> "Lifetime sales ($34)").
+
+- **Free:** 3 rehearsals in any 7 days (signed in), with the score, the skill bars and coaching tips; every room, drill
+  and the ladder. Guests on the open stages save nothing, so they are not counted.
+- **Paid (once):** unlimited rehearsals (`Sessions.rehearsal_locked` in `get_stage` and `save_session`; Pages/Stage asks
+  `rehearsals_this_week` first), the full report numbers (pace, hesitations, pauses, pitch, gaze, filler words:
+  `get_report` leaves them out, Pages/Report shows a "See the full report" card), and the whole history
+  (`list_sessions` gives the last 7 days to free people).
+- Buy: Profile -> "Lifetime access" (shown only when the gate is on).
+
+
 ## Setting it up in Anvil (once)
 
 1. In the Anvil editor: **Create app → Clone from GitHub**, and paste `https://github.com/arkulinskis/mrbigstage`.

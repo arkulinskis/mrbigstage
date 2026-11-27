@@ -55,7 +55,12 @@
             <anvil-component type="MrBigStage.Components.Chart" name="legend"></anvil-component>
             <div class="rp-audio"><anvil-component type="MrBigStage.Components.Chart" name="audio"></anvil-component></div>
           </section>
-          <section class="ui-card rp-sec">
+          <section class="ui-card rp-sec" anvil:name="full_lock">
+            <h2>The numbers</h2>
+            <anvil-component type="Label" name="full_lock_note" prop:text="Pace, hesitations, pauses, pitch, where you looked and your filler words are in the full coaching report, part of lifetime access." prop:role='["fine-print"]'></anvil-component>
+            <anvil-component type="Button" name="full_button" prop:text="See the full report" prop:role='["btn", "btn-primary"]'></anvil-component>
+          </section>
+          <section class="ui-card rp-sec" anvil:name="numbers_part">
             <h2>The numbers</h2>
             <anvil-component type="RepeatingPanel" name="numbers_panel" prop:item_template="MrBigStage.Items.NumberTile" prop:role='["rp-nums"]'></anvil-component>
             <div anvil:name="eyes_part">

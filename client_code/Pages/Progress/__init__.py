@@ -2,7 +2,7 @@ from anvil import *
 from anvil.js import window
 
 from ._anvil_designer import ProgressTemplate
-from ... import mb, state
+from ... import lifetime, mb, state
 
 
 class Progress(ProgressTemplate):
@@ -37,7 +37,7 @@ class Progress(ProgressTemplate):
         self.nerves.content = window.MB.nervesChart(mb.js(d["nerves"]))
         self.badges_title.text = "Badges · %d of %d" % (len(d["earned"]), len(d["badges"]))
         self.badges_panel.items = d["badges"]
-        self.history_title.text = "History · %s" % hist["total"]
+        self.history_title.text = ("History · %s" % hist["total"]) if lifetime.unlocked() else             "History · last 7 days (the full history is part of lifetime access)"
         self.history_panel.items = hist["sessions"]
         self.no_history.visible = not hist["sessions"]
 
