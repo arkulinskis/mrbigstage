@@ -114,7 +114,7 @@
     function houseMusic(what) {
       if (!window.ArkMusic) return;
       if (!what || !UI.store.get('house_music', true)) { ArkMusic.stop(what ? 0.5 : 0.8); return; }
-      ArkMusic.play(what === 'results' ? ['nailed-it', 'bright-road'] : ['my-love-for-you', 'bright-road'], { volume: 0.35, fade: 1.5 });
+      ArkMusic.play(what === 'results' ? ['nailed-it', 'paving-a-way', 'game-time', 'bright-road'] : ['my-love-for-you', 'bright-road', 'a-boy-and-his-friends'], { volume: 0.35, fade: 1.5 });
     }
 
     /* ---------------------------------------------------------------- setup panel */
