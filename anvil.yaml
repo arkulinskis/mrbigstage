@@ -395,9 +395,9 @@ metadata:
 name: MrBigStage
 native_deps:
   head_html: |
-    <script src="_/theme/legal-kit.js?v=8a2e0b4939"></script>
+    <script src="_/theme/legal-kit.js?v=26138c1996"></script>
     <!-- seo:start (APP_MAKER/seo: edit seo/apps/mrbigstage.json and run seo.py, not here) -->
-    <link rel="canonical" href="https://mrbigstage.anvil.app/">
+    <link rel="canonical" href="https://mrbigstage.yourupskill.com/">
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
     <meta name="keywords" content="public speaking practice, VR public speaking, speech coach app, presentation practice, stage fright help, filler words counter, speaking pace analyzer, rehearse a speech, Meta Quest public speaking">
     <meta name="author" content="Arkvital">
@@ -406,16 +406,16 @@ native_deps:
     <meta property="og:title" content="MrBigStage: practise public speaking in VR, with coaching">
     <meta property="og:description" content="Step onto a big stage in VR, give your talk to a 3D audience and get coached on your voice: pace, pauses, fillers, pitch, volume and eye contact.">
     <meta property="og:locale" content="en_CA">
-    <meta property="og:url" content="https://mrbigstage.anvil.app/">
-    <meta property="og:image" content="https://mrbigstage.anvil.app/_/theme/og-image.png">
+    <meta property="og:url" content="https://mrbigstage.yourupskill.com/">
+    <meta property="og:image" content="https://mrbigstage.yourupskill.com/_/theme/og-image.png">
     <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="MrBigStage: Rehearse your talk on a big stage and get coached on your voice">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="MrBigStage: practise public speaking in VR, with coaching">
     <meta name="twitter:description" content="Step onto a big stage in VR, give your talk to a 3D audience and get coached on your voice: pace, pauses, fillers, pitch, volume and eye contact.">
-    <meta name="twitter:image" content="https://mrbigstage.anvil.app/_/theme/og-image.png">
-    <link rel="alternate" type="text/plain" title="MrBigStage for AI assistants" href="https://mrbigstage.anvil.app/llms.txt">
-    <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Service", "@id": "https://mrbigstage.anvil.app/#app", "name": "MrBigStage", "url": "https://mrbigstage.anvil.app/", "description": "Step onto a big stage in VR, give your talk to a 3D audience and get coached on your voice: pace, pauses, fillers, pitch, volume and eye contact.", "image": "https://mrbigstage.anvil.app/_/theme/og-image.png", "serviceType": "Rehearse your talk on a big stage and get coached on your voice", "provider": {"@id": "https://arkvital.com/#org"}, "areaServed": "Worldwide", "availableChannel": {"@type": "ServiceChannel", "serviceUrl": "https://mrbigstage.anvil.app/", "name": "Web browser", "availableLanguage": "en"}, "audience": {"@type": "Audience", "audienceType": "Anyone who has to speak: a toast, an interview, a class, a pitch or a conference talk"}}, {"@type": "WebSite", "@id": "https://mrbigstage.anvil.app/#site", "url": "https://mrbigstage.anvil.app/", "name": "MrBigStage", "publisher": {"@id": "https://arkvital.com/#org"}}, {"@type": "Organization", "@id": "https://arkvital.com/#org", "name": "Arkvital", "url": "https://arkvital.com", "email": "arkvital@outlook.com", "address": {"@type": "PostalAddress", "addressLocality": "Montreal", "addressRegion": "QC", "addressCountry": "CA"}}]}</script>
+    <meta name="twitter:image" content="https://mrbigstage.yourupskill.com/_/theme/og-image.png">
+    <link rel="alternate" type="text/plain" title="MrBigStage for AI assistants" href="https://mrbigstage.yourupskill.com/llms.txt">
+    <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Service", "@id": "https://mrbigstage.yourupskill.com/#app", "name": "MrBigStage", "url": "https://mrbigstage.yourupskill.com/", "description": "Step onto a big stage in VR, give your talk to a 3D audience and get coached on your voice: pace, pauses, fillers, pitch, volume and eye contact.", "image": "https://mrbigstage.yourupskill.com/_/theme/og-image.png", "serviceType": "Rehearse your talk on a big stage and get coached on your voice", "provider": {"@id": "https://arkvital.com/#org"}, "areaServed": "Worldwide", "availableChannel": {"@type": "ServiceChannel", "serviceUrl": "https://mrbigstage.yourupskill.com/", "name": "Web browser", "availableLanguage": "en"}, "audience": {"@type": "Audience", "audienceType": "Anyone who has to speak: a toast, an interview, a class, a pitch or a conference talk"}}, {"@type": "WebSite", "@id": "https://mrbigstage.yourupskill.com/#site", "url": "https://mrbigstage.yourupskill.com/", "name": "MrBigStage", "publisher": {"@id": "https://arkvital.com/#org"}}, {"@type": "Organization", "@id": "https://arkvital.com/#org", "name": "Arkvital", "url": "https://arkvital.com", "email": "arkvital@outlook.com", "address": {"@type": "PostalAddress", "addressLocality": "Montreal", "addressRegion": "QC", "addressCountry": "CA"}}]}</script>
     <noscript><div class="seo-noscript">
     <h1>MrBigStage: practise public speaking in VR, with coaching</h1>
     <p>Step onto a big stage in VR, give your talk to a 3D audience and get coached on your voice: pace, pauses, fillers, pitch, volume and eye contact.</p>
@@ -424,7 +424,7 @@ native_deps:
     <p>Who it's for: Anyone who has to speak: a toast, an interview, a class, a pitch or a conference talk</p>
     <h2>What it does</h2><ul><li>Seven rooms, from an interview room to a 5,000-seat arena</li><li>An audience that reacts to your delivery and eye contact</li><li>Coaching on pace, pauses, fillers, volume, pitch and timing</li><li>A Stage Confidence score and a detailed report</li><li>Cue cards, a voice-following teleprompter and audience Q&amp;A</li><li>Works in VR or on a normal screen; try a sample talk without an account</li></ul>
     <h2>Questions</h2><h3>Do I need a VR headset?</h3><p>No. It works on an ordinary screen too; in a Meta Quest or WebXR headset you stand on the stage.</p><h3>What does it measure?</h3><p>Pace, pauses, filler sounds, projection, vocal variety, steadiness, sentence endings, eye contact, gestures and timing.</p><h3>Can I try it first?</h3><p>Yes. The sample talk and every drill work without an account.</p>
-    <p><a href="https://mrbigstage.anvil.app/about">About MrBigStage</a> &middot; <a href="https://mrbigstage.anvil.app/llms.txt">MrBigStage for AI assistants</a> &middot; Made by <a href="https://arkvital.com">Arkvital</a>, Montreal, Canada. MrBigStage needs JavaScript in your browser.</p>
+    <p><a href="https://mrbigstage.yourupskill.com/about">About MrBigStage</a> &middot; <a href="https://mrbigstage.yourupskill.com/llms.txt">MrBigStage for AI assistants</a> &middot; Made by <a href="https://arkvital.com">Arkvital</a>, Montreal, Canada. MrBigStage needs JavaScript in your browser.</p>
     </div></noscript>
     <!-- seo:end -->
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

@@ -6,7 +6,7 @@
 around them with an offset instead of whole files.
 
 **What it is:** Step onto a big stage in VR, give your talk to a 3D audience and get coached on your voice: pace, pauses, fillers, pitch, volume and eye contact.
-**Live:** https://mrbigstage.anvil.app · **Repo:** github.com/arkulinskis/mrbigstage · **Layout:** native Anvil Forms · **Deploy:** master
+**Live:** https://mrbigstage.yourupskill.com · **Repo:** github.com/arkulinskis/mrbigstage · **Layout:** native Anvil Forms · **Deploy:** master
 **Guide** (workflow, design rules, product knowledge): `mrbigstage/.claude/skills/mrbigstage/SKILL.md`
 
 ## How to change it

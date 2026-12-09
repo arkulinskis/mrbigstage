@@ -58,7 +58,7 @@ SEO = {
    "Yes. The sample talk and every drill work without an account."
   ]
  ],
- "site": "https://mrbigstage.anvil.app",
+ "site": "https://mrbigstage.yourupskill.com",
  "updated": "2026-11-16",
  "icon": "icon-512.png",
  "colors": {
