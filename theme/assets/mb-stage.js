@@ -702,11 +702,13 @@
         (noScore && drill && drill.breathing ? '' : '<button class="st-btn red big" data-report>' + UI.icon('chart') + 'Full report</button>') + '</div>' +
         (!ctx.me ? '<p class="st-hint" style="text-align:right;margin-top:10px">This was a preview. <a href="#auth/signup" data-go="auth/signup" style="color:#ff6a5c">Create a free account</a> to save your talks, reports and progress.</p>' : '') + '</div>';
     }
+    /* the note and "how do you feel now" (which climbs ladder rungs) are real data: say when they weren't saved */
+    function reflectFailed(e) { UI.toast('Your note and feelings were not saved: ' + (e && e.message || 'please try again.'), 'error'); }
     function saveReflection() {
       if (!saved || !saved.res.id) return Promise.resolve();
       var ta = panel.querySelector('[data-reflect]'), text = ta ? ta.value : '';
       if (!text && !nervesAfter) return Promise.resolve();
-      return UI.apiQuiet('set_reflection', saved.res.id, text, nervesAfter).catch(function () {});
+      return UI.apiQuiet('set_reflection', saved.res.id, text, nervesAfter).catch(reflectFailed);
     }
 
     /* ---------------------------------------------------------------- box breathing */
@@ -906,7 +908,7 @@
       }
       if ((b = e.target.closest('[data-nerves] button'))) {
         var n = +b.getAttribute('data-n'), which = b.parentNode.getAttribute('data-nerves');
-        if (which === 'before') nervesBefore = n; else { nervesAfter = n; if (saved && saved.res.id) UI.apiQuiet('set_reflection', saved.res.id, (panel.querySelector('[data-reflect]') || {}).value || '', n).catch(function () {}); }
+        if (which === 'before') nervesBefore = n; else { nervesAfter = n; if (saved && saved.res.id) UI.apiQuiet('set_reflection', saved.res.id, (panel.querySelector('[data-reflect]') || {}).value || '', n).catch(reflectFailed); }
         b.parentNode.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
         return;
       }

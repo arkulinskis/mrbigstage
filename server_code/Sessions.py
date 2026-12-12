@@ -228,8 +228,8 @@ def save_session(payload):
     if rg and p["venue"] == rg["venue"] and p["crowd"] >= content.venue(rg["venue"])["max"] * rg["fill"] * 0.8:
         try:  # new column, guarded until the schema change is accepted
             r["ladder"] = rg["n"]
-        except Exception:
-            pass
+        except Exception as e:
+            print("save_session: ladder rung not recorded: %r" % (e,))
     after = progress_core(me)
     new_badges = [b for b in content.BADGES if b["key"] in after["earned"] and b["key"] not in before["earned"]]
     return C.ok(id=r.get_id(), score=_score_public(s), xp_gained=after["xp"] - before["xp"], level=after["level"],
@@ -469,7 +469,8 @@ def ladder_state(me):
         try:
             for r in app_tables.sessions.search(tables.order_by("created", ascending=True), user=me, ladder=tq.not_(None)):
                 runs.setdefault(int(r["ladder"]), []).append(r)
-        except Exception:
+        except Exception as e:
+            print("ladder_state: ladder runs not read (column missing?): %r" % (e,))
             runs = {}   # the ladder column isn't there yet
     out, prev_climbed = [], True
     for rg in content.LADDER:
