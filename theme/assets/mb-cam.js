@@ -11,8 +11,7 @@
   var MB = window.MB = window.MB || {};
 
   /* ------------------------------------------------------------------ loading MediaPipe */
-  var VER = '0.10.14';
-  var LIB = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + VER;
+  var LIB = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';   // written out in full: tools/libraries.py finds it
   var M = 'https://storage.googleapis.com/mediapipe-models/';
   var MODELS = {
     face: M + 'face_landmarker/face_landmarker/float16/1/face_landmarker.task',
