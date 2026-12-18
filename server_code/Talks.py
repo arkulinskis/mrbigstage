@@ -75,7 +75,7 @@ def _weakest(rows):
     last = [x["parts"] or {} for x in rows[-3:]]
     best = None
     for p in content.PARTS:
-        vals = [d.get(p["key"]) for d in last if isinstance(d.get(p["key"]), (int, float))]
+        vals = [float(d[p["key"]]) for d in last if isinstance(d.get(p["key"]), (int, float))]
         if vals:
             a = sum(vals) / len(vals)
             if best is None or a < best[0]:

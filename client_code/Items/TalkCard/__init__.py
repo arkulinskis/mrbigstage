@@ -14,12 +14,13 @@ class TalkCard(TalkCardTemplate):
         occ = c["template_by"].get(t.get("occasion"))
         self.ring.visible = t.get("best") is not None
         self.ring.score = t.get("best")
-        self.badges.items = [occ["name"] if occ else "Talk", "%s min" % t["target_min"], state.plural(len(t.get("cards") or []), "card"),
-                             mb.venue_name(t.get("venue"))]
+        badges = [occ["name"] if occ else "Talk", "%s min" % t["target_min"], state.plural(len(t.get("cards") or []), "card"),
+                  mb.venue_name(t.get("venue"))]
         if t.get("days_left") is not None and t["days_left"] >= 0:
-            self.badges.items = [{"text": "Today" if t["days_left"] == 0 else "In " + state.plural(t["days_left"], "day"), "icon": "calendar", "kind": "warn"}] + self.badges.items
+            badges = [{"text": "Today" if t["days_left"] == 0 else "In " + state.plural(t["days_left"], "day"), "icon": "calendar", "kind": "warn"}] + badges
         if t.get("questions"):
-            self.badges.items = self.badges.items + [state.plural(len(t["questions"]), "question")]
+            badges = badges + [state.plural(len(t["questions"]), "question")]
+        self.badges.items = badges
         cards = t.get("cards") or []
         self.first.text = cards[0]["text"] if cards else "No cards yet."
         last = t.get("last")

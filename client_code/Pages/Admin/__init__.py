@@ -49,7 +49,7 @@ class Admin(AdminTemplate):
         dmax = max([v["n"] for v in d["drills"]] + [1])
         self.venues_panel.items = [dict(v, max=vmax) for v in d["venues"]]
         self.drills_panel.items = [dict(v, max=dmax) for v in d["drills"]]
-        names = {"vr": "VR", "ar": "Passthrough"}
+        names = {"vr": "VR", "ar": "Passthrough", "cam": "Camera"}
         self.modes_line.text = " · ".join("%s: %s" % (names.get(k, "Screen"), n) for k, n in d["modes"].items()) or "No sessions yet."
         rows = [{"label": p["label"], "icon": c["part_by"][p["key"]]["icon"] if p["key"] in c["part_by"] else "sparkle", "score": p["avg"]} for p in d["parts"]]
         self.skills_chart.content = window.MB.bars(mb.js(rows))

@@ -16,7 +16,7 @@ from . import common as C
 from . import content, DemoData, Scoring, Talks
 
 KINDS = {"talk", "drill", "impromptu", "sample"}
-MODES = {"vr", "ar", "flat"}
+MODES = {"vr", "ar", "flat", "cam"}
 EVENT_KINDS = {"pause", "filler", "card", "uptalk", "trail", "distract", "q", "beacon", "note"}
 SERIES = ("vol", "pitch", "rate", "gaze")
 MAX_POINTS = 3600

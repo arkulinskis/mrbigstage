@@ -1,6 +1,6 @@
 /* mb-charts.js: the SVG drawings the pages show (the Python pages put the returned markup into a Components/Chart).
    MB.heroArt()            the landing page's theatre (spotlight, red circle, speaker, rows of faces)
-   MB.mixBar(parts)        the landing page's weight strip of the ten skills
+   MB.mixBar(parts)        the landing page's weight strip of the eleven skills
    MB.trendChart(trend)    Progress: Stage Confidence over time (points link to their report)
    MB.nervesChart(list)    Progress: nerves before / after
    MB.calendar(days)       Progress: the 12-week practice calendar
@@ -104,9 +104,11 @@
   MB.mountTape = function (box, id, tl, onDeleted) {
     tl = tl || {};
     return MB.Tapes.get(id).then(function (rec) {
-      if (!rec || !rec.blob) { box.innerHTML = '<span class="muted small">' + UI.icon('mic') + ' Recordings are kept in this browser only. Turn on "Record my voice" before a talk to listen back here.</span>'; return false; }
+      if (!rec || !rec.blob) { box.innerHTML = '<span class="muted small">' + UI.icon('mic') + ' Recordings are kept in this browser only. Turn on "Record me" before a talk to play it back here (on video when you use the camera).</span>'; return false; }
       var url = URL.createObjectURL(rec.blob);
-      box.innerHTML = '<audio controls preload="metadata" src="' + url + '" data-aud></audio><button type="button" class="ui-btn ghost sm" data-deltape>' + UI.icon('trash') + 'Delete recording</button>';
+      var isVideo = /^video\//.test(rec.blob.type || '');   // camera-mode talks are recorded on video: watch yourself back
+      box.innerHTML = (isVideo ? '<video class="mb-tape-video" controls playsinline preload="metadata" src="' + url + '" data-aud aria-label="Your recording"></video>'
+        : '<audio controls preload="metadata" src="' + url + '" data-aud></audio>') + '<button type="button" class="ui-btn ghost sm" data-deltape>' + UI.icon('trash') + 'Delete recording</button>';
       var au = box.querySelector('[data-aud]'), secs = (tl.vol || []).length * (tl.step || 1);
       var root = box.closest('.rp-grid') || document;
       au.addEventListener('timeupdate', function () {

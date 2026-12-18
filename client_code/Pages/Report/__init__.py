@@ -23,7 +23,7 @@ def pct(x):
 
 class Report(ReportTemplate):
     """#report/<session id> (saved, members) and #report/guest (the guest's preview, kept in this tab's
-    sessionStorage by the stage). Score ring, the ten skills (click a bar for what it measures), coaching tips,
+    sessionStorage by the stage). Score ring, the eleven skills (click a bar for what it measures), coaching tips,
     the second-by-second timeline with the recording kept in this browser (mb-charts.js MB.mountTape), the numbers,
     where you looked, notes to self, delete."""
 
@@ -75,7 +75,7 @@ class Report(ReportTemplate):
         self.title.text = d.get("title") or "Talk"
         state.heading(self.title, 1)
         self.band_line.text = d["band"]["line"] if d.get("band") else "No voice score for this one."
-        mode = {"vr": "In VR", "ar": "Passthrough"}.get(d.get("mode"), "On screen")
+        mode = {"vr": "In VR", "ar": "Passthrough", "cam": "With the camera"}.get(d.get("mode"), "On screen")
         bits = [mb.venue_name(d.get("venue")), "%s people" % mb.num(d.get("crowd")), mb.fmt_secs(d.get("seconds")), mode]
         if d.get("mood"):
             bits.append("%s crowd" % d["mood"])
@@ -94,7 +94,7 @@ class Report(ReportTemplate):
         # skills
         self.parts_panel.items = [{"label": pp["label"], "icon": pp["icon"], "score": p.get(pp["key"]), "what": pp["what"], "ideal": pp["ideal"],
                                    "mark": (before.get("parts") or {}).get(pp["key"]) if before else None} for pp in c["parts"]]
-        self.parts_note.text = "Tap a line to see what it measures. %sA dash means it couldn't be judged this time (for example eye contact needs VR or looking around with the mouse)." % (
+        self.parts_note.text = "Tap a line to see what it measures. %sA dash means it couldn't be judged this time (for example eye contact needs VR, the camera, or looking around with the mouse; face and posture need the camera)." % (
             "The thin tick is your previous run. " if before else "")
         # coach
         tips = d.get("tips") or []
@@ -133,6 +133,12 @@ class Report(ReportTemplate):
         if m.get("tracked_hands"):
             nums.append((pct(m.get("gest_share")), "time gesturing"))
             nums.append((r1(m.get("sway"), 2) + " m/s", "swaying"))
+        if m.get("upright_share") is not None:
+            nums.append((pct(m["upright_share"]), "standing or sitting tall"))
+            nums.append((int(m.get("face_touch") or 0), "times your hands went to your face"))
+        if m.get("tracked_face"):
+            nums.append((pct(m.get("smile_share")), "of the time smiling"))
+            nums.append((r1(m.get("blink_pm"), 0), "blinks a minute"))
         self.numbers_panel.items = [{"value": v, "label": label} for v, label in nums]
         self.eyes_part.visible = bool(m.get("tracked_gaze"))
         if m.get("tracked_gaze"):

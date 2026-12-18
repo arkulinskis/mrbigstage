@@ -1,8 +1,9 @@
 # MrBigStage
 
-A public-speaking rehearsal app. You step onto a stage in VR (Meta Quest or any WebXR headset) or on an ordinary screen,
-give your talk to a 3D audience that reacts to you, and get coached on how you really sound and look: pace, pauses,
-hesitation sounds, projection, vocal variety, steadiness and timbre, sentence endings, eye contact, gestures and timing,
+A public-speaking rehearsal app. You step onto a stage in VR (Meta Quest or any WebXR headset) or on an ordinary screen
+with your webcam, give your talk to a 3D audience that reacts to you, and get coached on how you really sound and look: pace,
+pauses, hesitation sounds, projection, vocal variety, steadiness and timbre, sentence endings, eye contact, gestures, posture,
+smile and timing,
 blended into one **Stage Confidence** score. For anyone who has to speak: a toast, an interview, a class, a pitch, a
 conference talk, or just stage fright. Built on [Anvil](https://anvil.works).
 
@@ -12,7 +13,7 @@ conference talk, or just stage fright. Built on [Anvil](https://anvil.works).
 ## What it does
 
 **For everyone (no account needed):**
-- **Landing page** with a live counter (talks, minutes, audience faced), "Confidence, decoded" (the ten things we measure and their weights), the seven rooms, features, FAQ.
+- **Landing page** with a live counter (talks, minutes, audience faced), "Confidence, decoded" (the eleven things we measure and their weights), the seven rooms, features, FAQ.
 - **Try it now:** the sample talk (`#stage/sample`) and every drill work without an account; the score is shown (`score_preview`) and a preview report (`#report/guest`) lives in the browser tab.
 
 **On stage** (`#stage/<talk id | sample | free | drill:key>`):
@@ -23,6 +24,15 @@ conference talk, or just stage fright. Built on [Anvil](https://anvil.works).
 - **The audience reacts:** attention per section (left/centre/right) rises with good delivery and when you look at them, falls with long silences, fillers and monotone; engaged people lean in and nod, bored ones check phones or look away, tough crowds cross arms; applause and standing ovations at the end.
 - **Q&A:** someone stands with a hand up under a spotlight, the question is spoken (speech synthesis) and shown; questions fit the room (interview, boardroom, town hall, general).
 - **Results:** score ring + band, strengths, three coaching tips, XP, new badges, level-up, streak, nerves after, a note for next time; in VR a results panel.
+- **Camera mode (no headset):** "Start with my camera" after the mic check. A camera check loads Google's MediaPipe face + pose
+  models in the browser (from jsDelivr / Google storage, ~10 MB once), finds your face and shoulders, and has you look into the lens
+  to set "straight ahead". On stage your head steers the room (about 20° of head turn sweeps a section), so eye contact, left/centre/right
+  sharing, held looks and the Lighthouse drill work like in VR; eyes or head down = notes. It also measures smiles, blink rate, hand
+  gestures above the waist, sway, posture (shoulders level, head up vs your calibration) and hands at your face. A small mirror of
+  you (green = with them, amber = away, red = out of the picture) and live gauges (eyes, smile, hands, posture) plus nudges ("Look
+  into the camera", "Hands away from your face", "Stand tall", "Smile", "Let your hands talk"). "Record me" saves a video of the
+  talk on this device for the report. Pictures never leave the browser; only the numbers are scored (new skill **Face & warmth**;
+  Body & gestures now also scored from the camera). Code: theme/assets/mb-cam.js (MB.Cam loader, MB.Body analyser).
 - **VR:** Enter VR (immersive-vr) or "Audience in my room" (passthrough, immersive-ar), controller laser + trigger for panels.
 
 **Members:**
@@ -31,7 +41,7 @@ conference talk, or just stage fright. Built on [Anvil](https://anvil.works).
 - **Stage-fright ladder** (`#ladder`, open to everyone): eight rungs of graded exposure, from one kind face in the Interview Room to a tough 5,000-seat Arena with every distraction and questions. Each rung opens the stage with its room, crowd, mood and distractions preset (`#stage/rung:<n>`). A rung is climbed after a run that ends "a little nervous" or calmer, or after two runs; then the next unlocks. Guests can do rung 1.
 - **The big day:** a talk can have a date and the questions you expect. Backstage shows a countdown card for the nearest one with a readiness ring (runs, best recent score, one run under pressure) and today's one step (first run, a drill for your weakest skill, a pressure run, a Q&A run, dress rehearsal, the day itself). In Q&A the audience asks your questions first.
 - **Drills** (`#drills`, `#drills/handbook`): twelve drills (Power Pause, Metronome, Filler Zapper, Pitch Ladder, Back Row, Table Topics, Elevator Pitch, Lighthouse eye-contact beacons, Vocal Warm-up, Box Breathing, Hot Seat Q&A, Raise a Glass) with "For you" on the weakest skill; the speaker's handbook (before you go on, structure, voice, body and eyes, Q&A, after the talk).
-- **Reports** (`#report/<id>`): score + change vs the last run, the ten parts with what each measures (tap a line) and last-run ticks, a second-by-second timeline (loudness, pitch, pace band, pauses, hesitations, rising/fading endings, card changes, gaze strip), playback of the recording kept on this device with a moving cursor, coach tips with drill buttons, the numbers, notes, delete.
+- **Reports** (`#report/<id>`): score + change vs the last run, the eleven parts with what each measures (tap a line) and last-run ticks, a second-by-second timeline (loudness, pitch, pace band, pauses, hesitations, rising/fading endings, card changes, gaze strip), playback of the recording kept on this device with a moving cursor, coach tips with drill buttons, the numbers, notes, delete.
 - **Progress** (`#progress`): level (Open Mic → Legend), totals, Stage Confidence over time (click a point), 12-week calendar, skills first-five vs last-five, nerves trend, 16 badges, full history.
 - **Profile:** goal, favourite room, notes, coach, filler-word list, recording and transcript switches, delete recordings on this device.
 
@@ -63,7 +73,7 @@ What this project uses besides its own code. Generated by `APP_MAKER/tools/libra
 
 **Built into the browser:** Canvas 2D, WebGL, WebXR, Speech synthesis, Speech recognition, Web Audio API, Camera, microphone and screen, MediaRecorder, localStorage, File downloads (Blob), IndexedDB.
 
-**Anvil platform:** Anvil, Anvil Data Tables, Anvil Email, Anvil JS bridge (anvil.js), Anvil Secrets, Anvil Users, Anvil Google service, Anvil HTTP, Anvil timezones (anvil.tz).
+**Anvil platform:** Anvil, Anvil Data Tables, Anvil JS bridge (anvil.js), Anvil Secrets, Anvil Users, Anvil Email, Anvil Google service, Anvil HTTP, Anvil timezones (anvil.tz).
 
 **Build and test tools (not shipped):** axe-core, Node.js, Headless Chrome (DevTools Protocol), PyYAML.
 

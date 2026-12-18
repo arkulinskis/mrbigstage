@@ -10,7 +10,7 @@ YT_VIDEO = "UuQabze-btg"
 
 class Landing(LandingTemplate):
     """#landing: the dark stage hero (theatre drawing from mb-charts.js MB.heroArt), live counters (stage_stats),
-    the Watch section, the ten skills with their weights, the seven rooms, steps, features, questions. Static copy
+    the Watch section, the eleven skills with their weights, the seven rooms, steps, features, questions. Static copy
     lives in the template; skills and rooms come from get_content (server content.py)."""
 
     def __init__(self, args=(), **properties):

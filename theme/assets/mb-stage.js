@@ -21,6 +21,8 @@
       '<div class="st-cue" data-cue hidden><button class="st-btn" data-prev aria-label="Previous card">' + UI.icon('back') + '</button>' +
       '<div class="st-cuecard" data-cuecard></div><button class="st-btn" data-next aria-label="Next card">' + UI.icon('arrow') + '</button></div>' +
       '<div class="st-look" data-look hidden>Drag to look around the room · ← → cards · E to finish</div>' +
+      '<div class="st-self" data-self hidden><video data-selfvid playsinline muted aria-label="You, from your camera"></video><span class="st-selftag" data-selftag></span>' +
+      '<button class="st-selfx" data-selfhide aria-label="Hide my camera picture">' + UI.icon('x') + '</button></div>' +
       '<div class="st-panel" data-panel><div class="st-card"><div class="st-tag"><i></i>Loading the stage</div><h1>Setting up the room…</h1><p>Lights, seats, a crowd of people. One moment.</p></div></div></div>';
     var $ = function (s) { return view.querySelector(s); };
     var cv = $('[data-cv]'), panel = $('[data-panel]');
@@ -31,7 +33,10 @@
     var nervesBefore = null, nervesAfter = null, listeners = [];
     var look = { yaw: 0, pitch: 0, drag: null }, clock = { t0: 0, now: 0 };
     var R = null;   // the running talk
+    // the camera coach (mb-cam.js): video element, stream, MediaPipe tasks, the runner and the body-language analyser
+    var cam = { video: null, stream: null, tasks: null, tick: null, body: null, phase: 0, t0: 0, steady: 0, err: null, hidden: false };
     function on(target, ev, fn, opt) { target.addEventListener(ev, fn, opt); listeners.push([target, ev, fn, opt]); }
+    function onScreen() { return mode === 'flat' || mode === 'cam'; }
 
     /* ---------------------------------------------------------------- settings */
     function guestPrefs() { return UI.store.get('guestPrefs', {}); }
@@ -94,6 +99,7 @@
       var t = nowMs / 1000;
       if (mode === 'flat' || !renderer.xr.isPresenting) {
         if (state === 'setup' || state === 'mic' || state === 'loading') look.yaw = Math.sin(t * 0.12) * 0.32;
+        if (cam.tick && (state === 'camcheck' || (mode === 'cam' && /^(intro|talk|qa|between|outro)$/.test(state)))) camFrame(nowMs);
         camera.position.set(0, venue ? venue.flatCam.y : 1.66, 0);
         camera.rotation.set(0, 0, 0, 'YXZ'); camera.rotation.order = 'YXZ';
         camera.rotation.y = -look.yaw; camera.rotation.x = look.pitch;
@@ -150,7 +156,7 @@
         '<div><label class="st-check"><input type="checkbox" data-opt="qa"' + (S.qa || (drill && drill.qa) ? ' checked' : '') + (drill && drill.qa ? ' disabled' : '') + '>Questions from the audience at the end' + (myQuestions().length ? ' <b>(your ' + UI.plural(myQuestions().length, 'question') + ' first)</b>' : '') + '</label>' +
         '<label class="st-check"><input type="checkbox" data-opt="applause"' + (S.applause ? ' checked' : '') + '>Applause when you walk on and off</label>' +
         '<label class="st-check"><input type="checkbox" data-opt="house_lights"' + (S.house_lights ? ' checked' : '') + '>House lights up (see faces better)</label>' +
-        '<label class="st-check"><input type="checkbox" data-opt="record"' + (S.record ? ' checked' : '') + '>Record my voice to listen back (stays on this device)</label>' +
+        '<label class="st-check"><input type="checkbox" data-opt="record"' + (S.record ? ' checked' : '') + '>Record me to play back: voice, plus video with the camera (stays on this device)</label>' +
         (window.ArkMusic ? '<label class="st-check"><input type="checkbox" data-housemusic' + (UI.store.get('house_music', true) ? ' checked' : '') + '>House music while I set up (stops before the mic check)</label>' : '') +
         (sr ? '<label class="st-check"><input type="checkbox" data-opt="transcript"' + (S.transcript ? ' checked' : '') + '>Transcript for filler words (uses your browser\'s speech service)</label>' : '') +
         '</div></div>') +
@@ -184,8 +190,9 @@
         '<div class="st-actions"><button class="st-btn ghost" data-backsetup>' + UI.icon('back') + 'Back</button>' +
         (xrOK.ar ? '<button class="st-btn" data-go-ar disabled>' + UI.icon('globe') + 'Audience in my room</button>' : '') +
         (xrOK.vr ? '<button class="st-btn red big" data-go-vr disabled>' + UI.icon('eye') + 'Enter VR</button>' : '') +
-        '<button class="st-btn ' + (xrOK.vr ? '' : 'red big') + '" data-go-flat disabled>' + UI.icon('play') + 'Start on this screen</button></div>' +
-        (xrOK.vr ? '' : '<p class="st-hint" style="text-align:right">Open this page in a VR headset\'s browser (like Meta Quest) to step onto the stage in VR.</p>') + '</div>';
+        '<button class="st-btn" data-go-flat disabled>' + UI.icon('play') + (xrOK.vr ? 'Start on this screen' : 'Without camera') + '</button>' +
+        '<button class="st-btn ' + (xrOK.vr ? '' : 'red big') + '" data-go-cam disabled>' + UI.icon('camera') + 'Start with my camera</button></div>' +
+        (xrOK.vr ? '' : '<p class="st-hint" style="text-align:right">No headset? Your camera coaches your body language: eye contact, smile, hands and posture. The picture stays on this device. In a VR headset\'s browser (like Meta Quest) you can step onto the stage in VR.</p>') + '</div>';
       mic = { phase: 1, t0: performance.now(), heard: 0, ok: false, lastDraw: 0 };
       if (voice) { enableStart(); return; }
       getMic().then(function () {
@@ -235,7 +242,121 @@
         }
       }
     }
-    function enableStart() { ['[data-go-vr]', '[data-go-flat]', '[data-go-ar]'].forEach(function (s) { var b = panel.querySelector(s); if (b) b.disabled = false; }); }
+    function enableStart() { ['[data-go-vr]', '[data-go-flat]', '[data-go-ar]', '[data-go-cam]'].forEach(function (s) { var b = panel.querySelector(s); if (b) b.disabled = false; }); }
+
+    /* ---------------------------------------------------------------- camera check (mb-cam.js)
+       1 load the models + open the camera, 2 find the face (and shoulders), 3 look into the lens for ~1.5 s = straight
+       ahead, then Begin. Head turns drive the room like a headset would; the picture never leaves the browser. */
+    function showCam() {
+      state = 'camcheck';
+      panel.hidden = false;
+      panel.innerHTML = '<div class="st-card st-camcard"><div class="st-tag"><i></i>Green room</div><h1>Camera check</h1>' +
+        '<div data-camerr></div>' +
+        '<div class="st-camgrid"><div class="st-campic"><video data-camvid playsinline muted aria-label="Your camera"></video><span class="st-campic-empty" data-camempty>' + UI.icon('camera') + ' Starting the camera…</span></div>' +
+        '<div><div class="st-steps"><div class="st-step on" data-c1><b>1</b>Load the coach\'s eyes (' + MB.Cam.size + '). The picture stays on this device.</div>' +
+        '<div class="st-step" data-c2><b>2</b>Sit back or stand so your head, shoulders and hands fit in the picture.</div>' +
+        '<div class="st-step" data-c3><b>3</b>Look straight into the camera for two seconds.</div></div>' +
+        '<p class="st-hint" data-camnote>Asking for the camera…</p>' +
+        '<p class="st-hint">The camera is the audience\'s eyes: look into it to look at them. Turn your head to look at the left or right of the room, glance down for your notes.</p></div></div>' +
+        '<div class="st-actions"><button class="st-btn ghost" data-backmic>' + UI.icon('back') + 'Back</button>' +
+        '<button class="st-btn" data-go-flat>Start without camera</button>' +
+        '<button class="st-btn red big" data-camgo disabled>' + UI.icon('play') + 'Begin</button></div></div>';
+      var v = panel.querySelector('[data-camvid]');
+      cam.phase = 1; cam.steady = 0; cam.err = null;
+      if (cam.stream && cam.tasks) { attachCam(v); camReady(); return; }
+      cam.body = cam.body || MB.Body();
+      Promise.all([MB.Cam.load(), cam.stream ? Promise.resolve(cam.stream) : MB.Cam.open(camVideo())]).then(function (r) {
+        if (!alive) { stopCam(); return; }
+        cam.tasks = r[0]; cam.stream = r[1];
+        cam.tick = MB.Cam.runner(cam.tasks, camVideo(), cam.body);
+        if (state !== 'camcheck') return;
+        attachCam(panel.querySelector('[data-camvid]'));
+        camReady();
+      }, function (e) {
+        cam.err = e;
+        var box = panel.querySelector('[data-camerr]'), note = panel.querySelector('[data-camnote]');
+        if (box) box.innerHTML = '<div class="st-error"><b>No camera coach this time.</b> ' + esc(MB.Cam.error(e)) + '</div>';
+        if (note) note.textContent = 'You can still give the talk: press Start without camera.';
+        var em = panel.querySelector('[data-camempty]'); if (em) em.textContent = 'No camera';
+      });
+    }
+    /* the one hidden <video> the models read from; panels and the self view show the same stream */
+    function camVideo() {
+      if (!cam.video) { cam.video = document.createElement('video'); cam.video.className = 'st-camsrc'; cam.video.setAttribute('aria-hidden', 'true'); view.appendChild(cam.video); }
+      return cam.video;
+    }
+    function attachCam(v) {
+      if (!v || !cam.stream) return;
+      v.muted = true; v.playsInline = true; v.srcObject = cam.stream;
+      var p = v.play(); if (p && p.catch) p.catch(function () {});
+      var em = panel.querySelector('[data-camempty]'); if (em) em.hidden = true;
+    }
+    function camReady() {
+      var el = function (s) { return panel.querySelector(s); };
+      if (el('[data-c1]')) el('[data-c1]').className = 'st-step ok';
+      if (el('[data-c2]')) el('[data-c2]').className = 'st-step on';
+      cam.phase = 2; cam.t0 = performance.now();
+      if (el('[data-camnote]')) el('[data-camnote]').textContent = 'Looking for you…';
+    }
+    function camFrame(nowMs) {
+      var err = cam.tick(nowMs);
+      if (err && !cam.err) { cam.err = err; UI.toast('The camera coach stopped: ' + (err.message || err) + '. Your voice is still coached.', 'error'); }
+      var L = cam.body.live;
+      if (state === 'camcheck') return camCheck(nowMs, L);
+      // the head drives the room: about 20 degrees of head turn sweeps a whole section
+      if (state === 'talk' || state === 'qa' || state === 'intro' || state === 'between') {
+        if (L.face) {
+          look.yaw = Math.max(-2.2, Math.min(2.2, -2.4 * L.yaw));
+          look.pitch = Math.max(-1.1, Math.min(0.6, (venue ? venue.flatCam.pitch : 0) - 1.6 * L.pitch));
+          if (L.down) look.pitch = Math.min(look.pitch, -0.8);
+        }
+        selfTag(L);
+      }
+    }
+    function camCheck(nowMs, L) {
+      var el = function (s) { return panel.querySelector(s); }, note = el('[data-camnote]');
+      if (!note || cam.phase < 2) return;
+      if (nowMs - (cam.drawn || 0) < 120) return;
+      var dt = (nowMs - (cam.drawn || nowMs)) / 1000; cam.drawn = nowMs;
+      if (cam.phase === 2) {
+        if (!L.face) { note.textContent = 'We can\'t see your face yet. Face the camera, with light in front of you rather than behind.'; cam.steady = 0; return; }
+        note.textContent = L.pose ? 'Got you: face and shoulders.' : 'Got your face. Lean back a little so your shoulders show too (it can\'t see gestures otherwise).';
+        cam.steady += dt;
+        if (cam.steady > (TEST ? 0.2 : 1.2)) { cam.phase = 3; cam.steady = 0; el('[data-c2]').className = 'st-step ok'; el('[data-c3]').className = 'st-step on'; }
+        return;
+      }
+      if (cam.phase === 3) {
+        if (!L.face) { cam.steady = 0; note.textContent = 'Lost your face. Look back at the camera.'; return; }
+        cam.steady += dt;
+        note.textContent = 'Hold it… look right into the lens.';
+        if (cam.steady >= (TEST ? 0.3 : 2) && cam.body.calibrate()) {
+          cam.phase = 4; el('[data-c3]').className = 'st-step ok';
+          note.textContent = 'Ready. Now turn your head a little: the room turns with you.' + (L.pose ? '' : ' (Shoulders not in the picture: gestures and posture won\'t be scored.)');
+          var go = el('[data-camgo]'); if (go) go.disabled = false;
+        }
+        return;
+      }
+      // phase 4: a live preview of the head steering the room
+      look.yaw = Math.max(-2.2, Math.min(2.2, -2.4 * L.yaw));
+      look.pitch = Math.max(-1.1, Math.min(0.6, (venue ? venue.flatCam.pitch : 0) - 1.6 * L.pitch));
+    }
+    function selfView(on) {
+      var box = $('[data-self]');
+      if (!box) return;
+      box.hidden = !on || cam.hidden || !cam.stream;
+      if (!box.hidden) attachCam(box.querySelector('[data-selfvid]'));
+    }
+    function selfTag(L) {
+      var box = $('[data-self]'); if (!box || box.hidden) return;
+      var on = L.face && !L.down && R && R.gazeNow;
+      box.className = 'st-self ' + (!L.face ? 'lost' : on ? 'on' : 'off');
+      var tag = $('[data-selftag]'), txt = !L.face ? 'Can\'t see you' : L.down ? 'Notes' : on ? 'With them' : 'Away';
+      if (tag.textContent !== txt) tag.textContent = txt;
+    }
+    function stopCam() {
+      try { if (cam.stream) cam.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+      cam.stream = null; cam.tick = null;
+    }
 
     /* ---------------------------------------------------------------- voice events -> crowd, coach, timeline */
     function onVoiceEvent(kind, t, val) {
@@ -254,7 +375,7 @@
     function begin(kind) {
       mode = kind;
       if (drill && drill.breathing) return startBreathe();
-      if (kind === 'flat') { panel.hidden = true; afterWalkOn(); }
+      if (kind === 'flat' || kind === 'cam') { panel.hidden = true; afterWalkOn(); }
     }
     var wantBreathe = false;
     function afterWalkOn() {
@@ -265,7 +386,7 @@
       state = 'intro';
       panel.hidden = true;
       audio.init();
-      $('[data-look]').hidden = mode !== 'flat';
+      $('[data-look]').hidden = !onScreen(); $('[data-look]').textContent = mode === 'cam' ? 'Turn your head to look around the room · ← → cards · E to finish' : 'Drag to look around the room · ← → cards · E to finish';
       var center = $('[data-center]');
       venue.crowd.state = 'intro';
       if (S.applause) { audio.applause(0.55, 3.2); venue.crowd.applaud(0.6, false); voice && (voice.muted = true); }
@@ -281,6 +402,7 @@
     function startTalk() {
       state = 'talk';
       if (voice) { voice.muted = false; voice.reset(); }
+      if (mode === 'cam' && cam.body) cam.body.reset();
       var impromptu = drill && drill.impromptu;
       R = { t: 0, card: 0, gaze: [], gazeNow: 0, gazeCount: [0, 0, 0, 0, 0, 0], gazeSamples: 0, lastGazeAt: 0, hold: { dir: null, since: 0, counted: false }, holds: 0,
         hands: { active: 0, samples: 0 }, sway: { last: null, dist: 0, secs: 0 }, q: 0.65, qs: [], fillerTimes: [], nudgeAt: {}, coachAt: 0, scroll: 0,
@@ -293,17 +415,26 @@
       R.target = drill ? drill.minutes * 60 : (talk.target_min || 0) * 60;
       if (drill && drill.qa) { cards = []; }
       if (S.record && stream && window.MediaRecorder) {
-        try { chunks = []; recorder = new MediaRecorder(stream); recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); }; recorder.start(1000); } catch (e) { recorder = null; }
+        try { chunks = []; recorder = mode === 'cam' && cam.stream ? videoRecorder() : new MediaRecorder(stream); recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); }; recorder.start(1000); } catch (e) { recorder = null; }
       }
       if (S.transcript && MB.Transcript.supported) transcript = MB.Transcript.start(S.fillers_list || '');
       $('[data-center]').innerHTML = '';
-      $('[data-hud]').hidden = mode !== 'flat'; $('[data-ttl]').textContent = drill ? drill.name : talk.title;
-      $('[data-coach]').hidden = mode !== 'flat' || (S.coach === 'off' && !(drill && drill.live));
-      $('[data-cue]').hidden = mode !== 'flat' || S.prompter === 'none' || (!cards.length && !impromptu);
+      $('[data-hud]').hidden = !onScreen(); $('[data-ttl]').textContent = drill ? drill.name : talk.title;
+      $('[data-coach]').hidden = !onScreen() || (S.coach === 'off' && !(drill && drill.live));
+      selfView(mode === 'cam');
+      $('[data-cue]').hidden = !onScreen() || S.prompter === 'none' || (!cards.length && !impromptu);
       if (drill && drill.beacons) nextBeacon();
       showCard(0, true);
       audio.chime(false);
       if (drill && drill.qa) startQA();
+    }
+
+    /* camera mode records you on video (voice + picture), kept in this browser like the voice recordings */
+    function videoRecorder() {
+      var both = new MediaStream(stream.getAudioTracks().concat(cam.stream.getVideoTracks()));
+      var type = ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].filter(function (t) { return MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t); })[0];
+      var opt = { videoBitsPerSecond: 700000, audioBitsPerSecond: 64000 }; if (type) opt.mimeType = type;
+      return new MediaRecorder(both, opt);
     }
 
     /* ---------------------------------------------------------------- cards */
@@ -399,7 +530,7 @@
       if (R && R.endHold > 0) { c.fillStyle = '#e62b1e'; c.fillRect(0, h - 10, w * Math.min(1, R.endHold / 1.5), 10); }
       venue.monitor.tex.tex.needsUpdate = true;
     }
-    function handCardShown() { return mode !== 'flat' && S.prompter === 'cards' && handGrip && handGrip.visible; }
+    function handCardShown() { return !onScreen() && S.prompter === 'cards' && handGrip && handGrip.visible; }
     function drawHandCard() {
       if (!venue) return;
       var c = venue.card.tex.ctx, w = 768, h = 480;
@@ -427,6 +558,7 @@
       if (t - R.lastGazeAt >= 0.1) {
         R.lastGazeAt = t;
         var d = headDir(), code = venue.gazeOf(d);
+        if (mode === 'cam' && cam.body && !cam.body.live.face) code = 0;   // out of the picture = not looking at anyone
         R.gaze.push([t, code]); R.gazeCount[code]++; R.gazeSamples++;
         R.gazeNow = code >= 1 && code <= 3 ? code : 0;
         if (code === 5) R.backSecs += 0.1;
@@ -441,7 +573,7 @@
       // scrolling teleprompter follows your voice
       if (S.prompter === 'scroll' && live.speaking) {
         R.scroll = Math.min(scriptWords().length, R.scroll + Math.max(1.6, (live.wpm || 140) / 60) * dt);
-        if (Math.floor(R.scroll * 2) !== R.lastScrollDraw) { R.lastScrollDraw = Math.floor(R.scroll * 2); if (mode === 'flat') drawScrollCue(); }
+        if (Math.floor(R.scroll * 2) !== R.lastScrollDraw) { R.lastScrollDraw = Math.floor(R.scroll * 2); if (onScreen()) drawScrollCue(); }
       }
       // live quality (feeds the crowd) + coach, twice a second
       if (t - R.coachAt >= 0.5) { R.coachAt = t; coach(live, t); }
@@ -468,17 +600,28 @@
       if (live.speaking) R.lastVol = vol;
       var q = 0.28 * pace + 0.24 * mel + 0.2 * vol + 0.28 * onAud - 0.06 * Math.max(0, recentF - 1);
       if (live.silence > 4) q -= 0.2;
+      var B = mode === 'cam' && cam.body && !cam.err ? cam.body.live : null;   // the camera: a warm face and open hands win a crowd too
+      if (B && B.face) q += (B.smileAgo < 20 ? 0.04 : -0.02) + (B.pose && B.gestAgo < 15 ? 0.03 : 0);
       R.q = Math.max(0, Math.min(1, R.q * 0.7 + q * 0.3)); R.qs.push(R.q);
       R.lights = { pace: !talkingLong || !w ? '' : pace >= 0.95 ? 'g' : pace >= 0.6 ? 'a' : 'r', vol: !live.speaking ? (R.lights && R.lights.vol) || '' : vol >= 1 ? 'g' : vol >= 0.75 ? 'a' : 'r',
-        fill: recentF === 0 ? 'g' : recentF <= 2 ? 'a' : 'r', eyes: !session && mode === 'flat' && R.gazeSamples < 30 ? '' : onAud >= 0.65 ? 'g' : onAud >= 0.4 ? 'a' : 'r' };
-      if (mode === 'flat') drawCoach(live, recentF, onAud);
+        fill: recentF === 0 ? 'g' : recentF <= 2 ? 'a' : 'r', eyes: mode === 'flat' && R.gazeSamples < 30 ? '' : onAud >= 0.65 ? 'g' : onAud >= 0.4 ? 'a' : 'r' };
+      if (B) {
+        R.lights.smile = !B.face ? '' : B.smiling || (B.lastSmile != null && B.smileAgo < 20) ? 'g' : B.smileAgo < 25 ? '' : B.smileAgo < 45 ? 'a' : 'r';
+        R.lights.hands = !B.pose ? '' : B.gest || B.gestAgo < 12 ? 'g' : B.gestAgo < 30 ? 'a' : 'r';
+        R.lights.stand = !B.pose ? '' : B.touching ? 'r' : B.upright ? 'g' : B.slouchFor > 6 ? 'r' : 'a';
+      }
+      if (onScreen()) drawCoach(live, recentF, onAud);
       if (S.coach !== 'full' || !talkingLong) return;
       if (w > 178 && live.speaking) nudge('Slow down', false, 'fast');
       else if (w && w < 105 && live.speaking && t > 15) nudge('A little more energy', false, 'slow');
       else if (live.sincePause > 22) nudge('Breathe. Pause.', false, 'breath');
       else if (live.speaking && live.snr < 11) nudge('Louder: reach the back row', false, 'quiet');
       else if (t > 20 && live.pitchVar < 1.1 && live.speaking) nudge('Add some melody', false, 'mono');
-      else if (onAud < 0.35 && t > 10) nudge('Look up at them', false, 'eyes');
+      else if (onAud < 0.35 && t > 10) nudge(B ? 'Look into the camera: that\'s their eyes' : 'Look up at them', false, 'eyes');
+      else if (B && B.touching) nudge('Hands away from your face', false, 'touch');
+      else if (B && B.pose && B.slouchFor > 8) nudge('Stand tall, shoulders back', false, 'posture');
+      else if (B && B.face && t > 30 && B.smileAgo > 45) nudge('Smile: they smile back', false, 'smile');
+      else if (B && B.pose && t > 35 && B.gestAgo > 35) nudge('Let your hands talk too', false, 'hands');
       else {
         var cnt = [0, 0, 0, 0]; gs.forEach(function (g) { if (g[1] >= 1 && g[1] <= 3) cnt[g[1]]++; });
         if (t > 25 && R.gaze.length > 200) {
@@ -490,6 +633,7 @@
     function drawCoach(live, recentF, onAud) {
       var box = $('[data-coach]'); if (box.hidden) return;
       var L = R.lights, dot = function (k) { return '<i class="' + (k || '') + '"></i>'; };
+      var row = function (name, val, k) { return '<div class="st-brow"><span>' + name + '</span><b>' + esc(val) + '</b>' + dot(k) + '</div>'; };
       var w = Math.round(live.wpm || 0), pv = Math.min(100, Math.max(0, (w - 60) / 160 * 100));
       var pitchSvg = '';
       if (voice && (drill && drill.live === 'pitch' || S.coach === 'full')) {
@@ -503,6 +647,11 @@
         '<div class="st-gauge">Um / uh<b>' + (voice ? voice.live.fillers : 0) + (transcript ? ' + ' + transcript.fillers : '') + dot(L.fill) + '</b></div>' +
         '<div class="st-gauge">Pauses<b>' + (voice ? voice.live.pauses : 0) + dot(voice && voice.live.sincePause > 20 ? 'a' : 'g') + '</b></div>' +
         (pitchSvg ? '<div class="st-gauge">Melody' + pitchSvg + '</div>' : '') +
+        (mode === 'cam' && L.smile !== undefined ? '<div class="st-gauge st-body">Camera' +
+          row('Eyes', L.eyes ? Math.round(onAud * 100) + '%' : '–', L.eyes) +
+          row('Smile', L.smile === 'g' ? 'warm' : L.smile ? 'not lately' : '–', L.smile) +
+          row('Hands', L.hands ? (L.hands === 'g' ? 'moving' : 'still') : '–', L.hands) +
+          row('Posture', L.stand ? (L.stand === 'g' ? 'tall' : cam.body.live.touching ? 'face touch' : 'slumped') : '–', L.stand) + '</div>' : '') +
         (R.beacon != null || (drill && drill.beacons) ? '<div class="st-gauge">Lighthouse<b>' + R.beaconsHit + ' / ' + R.beacons + dot('g') + '</b></div>' : '');
     }
     function nudge(text, good, key) {
@@ -510,7 +659,7 @@
       if (R.nudgeAt[key] && now - R.nudgeAt[key] < (key === 'filler' ? 15000 : 9000)) return;
       if (R.lastNudge && now - R.lastNudge < 3500) return;
       R.nudgeAt[key] = now; R.lastNudge = now; R.nudgeText = text; R.nudgeAt0 = now;
-      if (mode === 'flat') {
+      if (onScreen()) {
         var n = $('[data-nudge]');
         n.innerHTML = '<span class="' + (good ? 'good' : '') + '">' + esc(text) + '</span>';
         setTimeout(function () { if (alive && n.firstChild && R && R.nudgeText === text) n.innerHTML = ''; }, 3000);
@@ -566,7 +715,7 @@
     function startQA() {
       state = 'qa';
       R.qa = { list: questionSet(), i: -1 };
-      cards = []; $('[data-cue]').hidden = mode !== 'flat';
+      cards = []; $('[data-cue]').hidden = !onScreen();
       nextQuestion();
     }
     function nextQuestion() {
@@ -657,6 +806,11 @@
         var moved = R.gaze.some(function (g) { return g[1] !== R.gaze[0][1]; });
         if (!moved) extra.tracked_gaze = false;
       }
+      if (mode === 'cam' && cam.body) {   // the camera: eye contact only counts when it saw your face, plus face + body numbers
+        var body = cam.body.summary();
+        extra.tracked_gaze = !!body.tracked_face && R.gazeSamples > 50;
+        Object.assign(extra, body);
+      }
       if (R.hands.samples > 30) { extra.tracked_hands = true; extra.gest_share = R.hands.active / R.hands.samples; extra.sway = R.sway.secs ? R.sway.dist / R.sway.secs : 0; }
       if (R.beacons) { extra.beacons = R.beacons; extra.beacons_hit = R.beaconsHit; }
       if (transcript) { extra.transcript = true; extra.words = transcript.words; extra.word_fillers = transcript.fillers; extra.filler_words = transcript.byWord; }
@@ -676,7 +830,7 @@
       var sc = res.score, id = res.id || null;
       if (tape) MB.Tapes.put(id || 'guest', tape, { title: payload.title, when: Date.now() });
       if (!id) { try { sessionStorage.setItem('mb.guestReport', JSON.stringify({ score: sc, timeline: res.timeline, payload: { title: payload.title, venue: payload.venue, crowd: payload.crowd, mode: payload.mode, metrics: payload.metrics, kind: payload.kind, drill: payload.drill } })); } catch (e) {} }
-      $('[data-center]').innerHTML = ''; $('[data-hud]').hidden = true; $('[data-look]').hidden = true;
+      $('[data-center]').innerHTML = ''; $('[data-hud]').hidden = true; $('[data-look]').hidden = true; selfView(false);
       if (session) { vrResults(sc); }
       drawFlatResults(sc, res, id);
       if (venue) { venue.crowd.calm(); venue.crowd.state = 'idle'; }
@@ -722,7 +876,7 @@
       B = { t: 0, phase: -1, then: !!thenTalk, total: thenTalk ? 64 : (drill ? drill.minutes * 60 : 120) };
       if (TEST) B.total = 3;
       $('[data-center]').innerHTML = '<div><div class="st-breath" data-ring>…</div><div class="big" data-bword>Breathe</div><div class="sub" data-bsub>Follow the circle. In through the nose, out through the mouth.</div></div>';
-      $('[data-hud]').hidden = mode !== 'flat'; $('[data-ttl]').textContent = 'Box breathing';
+      $('[data-hud]').hidden = !onScreen(); $('[data-ttl]').textContent = 'Box breathing';
       R = null;
     }
     function tickBreathe(dt) {
@@ -917,7 +1071,11 @@
       var bf = panel.querySelector('[data-breathefirst]');
       if (e.target.closest('[data-go-vr]')) { wantBreathe = !!(bf && bf.checked); enterXR('vr'); return; }
       if (e.target.closest('[data-go-ar]')) { wantBreathe = !!(bf && bf.checked); enterXR('ar'); return; }
-      if (e.target.closest('[data-go-flat]')) { wantBreathe = !!(bf && bf.checked); begin('flat'); return; }
+      if (e.target.closest('[data-go-flat]')) { if (bf) wantBreathe = bf.checked; begin('flat'); return; }
+      if (e.target.closest('[data-go-cam]')) { wantBreathe = !!(bf && bf.checked); showCam(); return; }
+      if (e.target.closest('[data-camgo]')) { begin('cam'); return; }
+      if (e.target.closest('[data-backmic]')) { showMic(); return; }
+      if (e.target.closest('[data-selfhide]')) { cam.hidden = true; selfView(false); return; }
       if (e.target.closest('[data-end]')) { if (state === 'qa') finish(); else if (state === 'breathe') { B.t = B.total; } else endTalk(); return; }
       if (e.target.closest('[data-next]')) { nextCard(); return; }
       if (e.target.closest('[data-prev]')) { prevCard(); return; }
@@ -938,7 +1096,7 @@
     // looking around with the mouse or a finger
     cv.addEventListener('pointerdown', function (e) { look.drag = { x: e.clientX, y: e.clientY, yaw: look.yaw, pitch: look.pitch }; try { cv.setPointerCapture(e.pointerId); } catch (x) {} });
     cv.addEventListener('pointermove', function (e) {
-      if (!look.drag || state === 'setup' || state === 'mic') return;
+      if (!look.drag || state === 'setup' || state === 'mic' || state === 'camcheck' || (mode === 'cam' && !cam.err)) return;
       look.yaw = Math.max(-2.6, Math.min(2.6, look.drag.yaw - (e.clientX - look.drag.x) * 0.005));
       look.pitch = Math.max(-1.1, Math.min(0.7, look.drag.pitch - (e.clientY - look.drag.y) * 0.004));
     });
@@ -974,6 +1132,7 @@
       try { if (transcript) transcript.stop(); } catch (e) {}
       try { if (voice) voice.stop(); } catch (e) {}
       try { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+      stopCam();
       try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
       audio.close();
       listeners.forEach(function (l) { l[0].removeEventListener(l[1], l[2], l[3]); });
@@ -994,7 +1153,7 @@
       buildVenue();
       showSetup();
       window.MB_STAGE = { state: function () { return state; }, R: function () { return R; }, voice: function () { return voice; }, venue: function () { return venue; },
-        S: function () { return S; }, begin: begin, endTalk: endTalk, finish: finish, nextCard: nextCard, vrPreview: function (w) { if (w === 'results' && saved) vrResults(saved.res.score); else vrReady(); } };
+        S: function () { return S; }, cam: function () { return cam; }, begin: begin, endTalk: endTalk, finish: finish, nextCard: nextCard, vrPreview: function (w) { if (w === 'results' && saved) vrResults(saved.res.score); else vrReady(); } };
     }, function (e) {
       panel.hidden = false;
       panel.innerHTML = '<div class="st-card"><h1>The stage didn\'t open</h1><div class="st-error">' + esc(e && e.message || 'Something went wrong.') + '</div><div class="st-actions"><button class="st-btn" data-leave>Leave</button></div></div>';

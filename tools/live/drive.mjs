@@ -14,9 +14,13 @@ const testPw = fs.existsSync(pwFile) ? fs.readFileSync(pwFile, 'utf8').trim() : 
 const steps = JSON.parse(fs.readFileSync(stepsFile, 'utf8').split('$TEST_PASSWORD').join(testPw));
 fs.mkdirSync(outDir, { recursive: true });
 const port = process.env.CDP_PORT ? +process.env.CDP_PORT : 9300 + Math.floor(Math.random() * 500);
+// env FAKE_AUDIO=<file.wav> / FAKE_VIDEO=<file.y4m|mjpeg>: a fake mic / camera that plays the file (stage tests: voice + camera coach)
+const media = process.env.FAKE_AUDIO || process.env.FAKE_VIDEO ? ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
+  '--autoplay-policy=no-user-gesture-required'].concat(process.env.FAKE_AUDIO ? [`--use-file-for-fake-audio-capture=${process.env.FAKE_AUDIO}`] : [],
+  process.env.FAKE_VIDEO ? [`--use-file-for-fake-video-capture=${process.env.FAKE_VIDEO}`] : []) : [];
 const chrome = process.env.CDP_PORT ? { kill() {} } : spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', [
   '--headless=new', '--disable-gpu', `--remote-debugging-port=${port}`, `--user-data-dir=${path.resolve(outDir, 'profile')}`,
-  `--window-size=${process.env.WINDOW || '1280,1000'}`, '--no-first-run', '--disable-extensions', 'about:blank'], { stdio: 'ignore' });
+  `--window-size=${process.env.WINDOW || '1280,1000'}`, '--no-first-run', '--disable-extensions', ...media, 'about:blank'], { stdio: 'ignore' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const log = [];
 const say = s => { log.push(s); console.log(s); };

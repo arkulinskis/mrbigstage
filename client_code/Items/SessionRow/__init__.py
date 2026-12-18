@@ -15,4 +15,4 @@ class SessionRow(SessionRowTemplate):
         self.score.text = "✓" if c is None else str(c)
         self.score.role = ["bs-sc", "sc-" + (mb.score_class(c) or "none")]
         self.meta.text = " · ".join([mb.venue_name(s.get("venue")), mb.fmt_mins(s.get("seconds")), state.ago(s.get("created"))]) + \
-            (" · VR" if s.get("mode") == "vr" else "")
+            (" · VR" if s.get("mode") == "vr" else " · Camera" if s.get("mode") == "cam" else "")

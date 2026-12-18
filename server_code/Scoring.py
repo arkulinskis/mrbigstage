@@ -1,7 +1,7 @@
 """Turns what the browser measured during a talk into scores, the overall Stage Confidence and coaching tips.
 
-The browser (MB.Voice + the stage page in web/pages) listens to the microphone and watches the head and hands,
-and sends only numbers (never audio). clean() keeps the known keys, as numbers, in sane ranges; score() returns
+The browser (MB.Voice + the stage page in web/pages) listens to the microphone and watches the head and hands
+(VR controllers, or the camera through MB.Body in mb-cam.js), and sends only numbers (never audio or pictures). clean() keeps the known keys, as numbers, in sane ranges; score() returns
 {"confidence", "parts": {key: 0-100 or None}, "band", "tips", "facts"}. A part is None when it can't be judged
 (e.g. eye contact in a voice-only session, timing without a target, too little speech).
 
@@ -26,10 +26,11 @@ FIELDS = {
     "phrases": (0, 5000), "uptalk": (0, 5000), "trail": (0, 5000),
     "gaze_aud": (0, 1), "gaze_l": (0, 1), "gaze_c": (0, 1), "gaze_r": (0, 1), "gaze_down": (0, 1), "gaze_back": (0, 7200),
     "holds_pm": (0, 60), "gest_share": (0, 1), "sway": (0, 5),
+    "face_share": (0, 1), "smile_share": (0, 1), "blink_pm": (0, 120), "upright_share": (0, 1), "face_touch": (0, 1000),
     "distractions": (0, 100), "recovered": (0, 100), "cards": (0, 500), "questions": (0, 20), "answer_secs": (0, 3600),
     "beacons": (0, 200), "beacons_hit": (0, 200),
 }
-FLAGS = {"transcript", "tracked_gaze", "tracked_hands"}
+FLAGS = {"transcript", "tracked_gaze", "tracked_hands", "tracked_face"}
 WORDS_PER_SYLLABLE = 1 / 1.45  # average for English speech
 
 
@@ -149,9 +150,18 @@ def parts(m):
 
     if m.get("tracked_hands") and span >= 10:
         s = 0.6 * band(m.get("gest_share") or 0, 0.02, 0.18, 0.6, 0.95) + 0.4 * 100 * clamp((0.4 - (m.get("sway") or 0)) / (0.4 - 0.1), 0, 1)
+        if m.get("upright_share") is not None:   # the camera also sees posture and hands at the face
+            s = 0.8 * s + 20 * m["upright_share"]
+            s -= 6 * max(0.0, (m.get("face_touch") or 0) / mins - 0.5)
         P["presence"] = clamp(s)
     else:
         P["presence"] = None
+
+    if m.get("tracked_face") and span >= 10:   # the camera: a face that smiles now and then, eyes that blink calmly
+        s = 0.65 * band(m.get("smile_share") or 0, -0.1, 0.12, 0.65, 0.95) + 0.35 * band(m.get("blink_pm") or 0, -4, 6, 26, 48)
+        P["face"] = clamp(s)
+    else:
+        P["face"] = None
 
     tgt = m.get("target_secs") or 0
     if tgt >= 10 and (m.get("secs") or 0) >= 5:
@@ -229,7 +239,15 @@ def _tip(key, m, f):
     if key == "presence":
         if (m.get("sway") or 0) > 0.3:
             return "You swayed quite a bit. Plant your feet; move with purpose to a new spot, then stand still."
-        return "Your hands stayed low. Let gestures happen above the waist, palms open, to show size, number and direction."
+        if m.get("face_touch") and m["face_touch"] / max(0.2, (m.get("span_secs") or m.get("secs") or 60) / 60.0) > 0.5:
+            return "Your hands went to your face %d times. That reads as nerves: rest them loosely at your sides or together at your waist between gestures." % int(m["face_touch"])
+        if m.get("upright_share") is not None and m["upright_share"] < 0.7:
+            return "You slumped for %d%% of the talk. Feet under your shoulders, chest up, crown of the head to the ceiling, then breathe." % int(100 - m["upright_share"] * 100)
+        return "Your hands stayed low or out of sight. Let gestures happen above the waist, palms open, to show size, number and direction."
+    if key == "face":
+        if (m.get("blink_pm") or 0) > 30:
+            return "You blinked about %d times a minute (calm is 8 to 25). That's adrenaline: a slow breath out before each new point settles it." % int(m.get("blink_pm"))
+        return "You smiled %d%% of the time. Smile on your first line and at every story: the room smiles back and relaxes." % int((m.get("smile_share") or 0) * 100)
     if key == "timing":
         tgt, secs = m.get("target_secs") or 0, m.get("secs") or 0
         if secs > tgt:

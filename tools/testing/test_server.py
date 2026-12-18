@@ -162,7 +162,8 @@ good = {"secs": 120, "span_secs": 118, "speak_secs": 85, "syllables": 118 / 60 *
         "pauses": 14, "pause_long": 0, "pause_mean": 1.0, "fillers": 0, "vol_snr": 28, "vol_var": 5, "quiet_share": 0,
         "pitch_med": 140, "pitch_std": 3.5, "monotone_share": 0.05, "jitter": 0.3, "shimmer": 1.5, "clarity": 0.75,
         "phrases": 18, "uptalk": 1, "trail": 1, "tracked_gaze": True, "gaze_aud": 0.85, "gaze_l": 0.33, "gaze_c": 0.34, "gaze_r": 0.33,
-        "holds_pm": 6, "target_secs": 120, "tracked_hands": True, "gest_share": 0.3, "sway": 0.08}
+        "holds_pm": 6, "target_secs": 120, "tracked_hands": True, "gest_share": 0.3, "sway": 0.08,
+        "tracked_face": True, "smile_share": 0.3, "blink_pm": 15}
 g = Sc.score(good)
 assert g["confidence"] >= 92 and all(v is not None for v in g["parts"].values()), g
 weak = dict(good, syllables=118 / 60 * 215 * 1.45, fillers=14, pauses=2, pitch_std=0.9, monotone_share=0.6, uptalk=9,
@@ -172,7 +173,18 @@ assert w["confidence"] < 45, w["confidence"]
 assert w["parts"]["fillers"] < 30 and w["parts"]["pace"] < 40 and w["parts"]["eyes"] < 60
 assert len(w["tips"]) == 3 and all(t["text"] and t["drill"] for t in w["tips"])
 assert w["facts"]["wpm"] > 200
-voice_only = Sc.score(dict(good, tracked_gaze=False, tracked_hands=False, target_secs=0))
+voice_only = Sc.score(dict(good, tracked_gaze=False, tracked_hands=False, tracked_face=False, target_secs=0))
+# the camera (mb-cam.js MB.Body): face & warmth, posture and face touches in Body & gestures
+assert set(c["parts"][i]["key"] for i in range(len(c["parts"]))) >= {"face", "presence", "eyes"} and len(c["parts"]) == 11
+assert voice_only["parts"]["face"] is None and voice_only["parts"]["presence"] is None, "no camera, no face/body score"
+cam_good = dict(good, upright_share=0.95, face_touch=0)
+assert Sc.score(cam_good)["parts"]["face"] == 100 and Sc.score(cam_good)["parts"]["presence"] >= 95
+cam_nervy = dict(good, smile_share=0.0, blink_pm=44, upright_share=0.4, face_touch=8, secs=120)
+cn = Sc.score(cam_nervy)
+assert cn["parts"]["face"] < 50 and cn["parts"]["presence"] < 75, cn["parts"]
+tips = {t["part"]: t["text"] for t in Sc.tips(cn["parts"], Sc.clean(cam_nervy), cn["facts"], n=11)}
+assert "blinked" in tips["face"] and "face 8 times" in tips["presence"], tips
+assert "face_touch" in Sc.clean({"face_touch": 3}) and Sc.clean({"blink_pm": 999})["blink_pm"] == 120 and Sc.clean({"tracked_face": 1})["tracked_face"] is True
 assert voice_only["parts"]["eyes"] is None and voice_only["parts"]["presence"] is None and voice_only["parts"]["timing"] is None
 assert voice_only["confidence"] > 85, "missing parts are left out, not counted as zero"
 short = Sc.score({"secs": 4, "speak_secs": 2})
@@ -239,6 +251,11 @@ s2 = ok(call("save_session", dict(pay, metrics=weak, nerves_before=3, nerves_aft
 assert s2["new_badges"] and "arena" in [b["key"] for b in s2["new_badges"]] and "fullhouse" in [b["key"] for b in s2["new_badges"]]
 rep = ok(call("get_report", s1["id"]))["report"]
 assert rep["confidence"] == g["confidence"] and rep["timeline"]["events"][0][1] == "card" and rep["before"] is None and rep["band"]["name"] == "Spellbinding"
+s_cam = ok(call("save_session", dict(pay, mode="cam", metrics=cam_good)))
+assert T.sessions.get_by_id(s_cam["id"])["mode"] == "cam" and s_cam["score"]["parts"]["face"] == 100
+s_odd = ok(call("save_session", dict(pay, mode="hologram")))
+assert T.sessions.get_by_id(s_odd["id"])["mode"] == "flat", "unknown modes fall back to flat"
+ok(call("delete_session", s_cam["id"])); ok(call("delete_session", s_odd["id"]))   # keep the counts below as they were
 s3 = ok(call("save_session", dict(pay, metrics=weak)))
 rep3 = ok(call("get_report", s3["id"]))["report"]
 assert rep3["before"]["confidence"] == g["confidence"], "a report compares with the previous run of the same talk"
