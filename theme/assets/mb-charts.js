@@ -59,7 +59,7 @@
     if (trend.length < 2) return '<p class="muted">Two sessions and your line appears here.</p>';
     var W = 640, H = 200, pad = 28, n = trend.length;
     var X = function (i) { return pad + i / (n - 1) * (W - pad - 10); }, Y = function (v) { return H - 22 - v / 100 * (H - 40); };
-    var o = '<svg class="pg-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Stage Confidence over time">';
+    var o = '<svg class="pg-chart" viewBox="0 0 ' + W + ' ' + H + '" role="group" aria-label="Stage Confidence over time">';
     [25, 50, 75, 100].forEach(function (g) { o += '<line x1="' + pad + '" x2="' + (W - 10) + '" y1="' + Y(g) + '" y2="' + Y(g) + '" stroke="var(--c-line)"/><text x="0" y="' + (Y(g) + 3) + '">' + g + '</text>'; });
     o += '<rect x="' + pad + '" y="' + Y(100) + '" width="' + (W - pad - 10) + '" height="' + (Y(78) - Y(100)) + '" fill="var(--c-good)" opacity=".07"/>';
     var d = trend.map(function (t, i) { return (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(t.c).toFixed(1); }).join('');

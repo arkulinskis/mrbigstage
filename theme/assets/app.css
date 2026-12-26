@@ -716,8 +716,8 @@ html.ui-modal-open { overflow: hidden; }
 .st-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 10px 16px; border-radius: 9px; cursor: pointer;
   border: 1px solid rgba(255,255,255,.22); background: rgba(20,20,24,.72); color: #f3efe8; font: 700 .92rem/1.1 var(--font-body); white-space: nowrap; }
 .st-btn:hover { border-color: rgba(255,255,255,.5); }
-.st-btn.red { background: #e62b1e; border-color: #e62b1e; color: #fff; }
-.st-btn.red:hover { background: #ff3b2e; }
+.st-btn.red { background: #d9261a; border-color: #d9261a; color: #fff; }
+.st-btn.red:hover { background: #c41f14; }
 .st-btn.big { min-height: 54px; padding: 14px 24px; font-size: 1.05rem; }
 .st-btn.ghost { background: transparent; border-color: transparent; color: #c9c3ba; }
 .st-btn:disabled { opacity: .45; cursor: not-allowed; }
