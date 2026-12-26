@@ -144,6 +144,7 @@
       var prev = info.previous;
       panel.hidden = false;
       panel.innerHTML = '<div class="st-card" data-setup><div class="st-tag"><i></i>' + (drill ? 'Drill' : info.ladder ? 'Stage-fright ladder · rung ' + info.ladder.n + ' of ' + C.ladder.length : ref === 'sample' ? 'Sample talk' : ref === 'free' ? 'Free talk' : 'Your talk') + '</div>' +
+        '<div data-recover></div>' +
         '<h1>' + esc(title) + '</h1>' +
         '<p>' + esc(drill ? drill.blurb : cardsN ? UI.plural(cardsN, 'card') + (talk.target_min ? ' · aim for ' + talk.target_min + ' min' : '') : 'No cards: just you, the room and the clock.') +
         (info.ladder ? ' ' + esc(info.ladder.why) : '') +
@@ -164,7 +165,6 @@
         (window.ArkMusic ? '<label class="st-check"><input type="checkbox" data-housemusic' + (UI.store.get('house_music', true) ? ' checked' : '') + '>House music while I set up (stops before the mic check)</label>' : '') +
         (sr ? '<label class="st-check"><input type="checkbox" data-opt="transcript"' + (S.transcript ? ' checked' : '') + '>Transcript with your filler words marked. While you talk, your browser sends the sound to its own maker\'s speech service (Google for Chrome, Apple for Safari). We never get the words: they stay on this device.</label>' : '') +
         '</div></div>') +
-        '<div data-recover></div>' +
         '<div class="st-actions"><button class="st-btn ghost" data-leave>' + UI.icon('back') + 'Leave</button>' +
         '<button class="st-btn red big" data-tomic>' + (drill && drill.breathing ? 'Begin' : 'Next: mic check') + ' ' + UI.icon('arrow') + '</button></div></div>';
       MB.recoverBox(panel.querySelector('[data-recover]'), ctx.me, 'st-btn');

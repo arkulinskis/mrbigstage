@@ -801,7 +801,7 @@ html.ui-modal-open { overflow: hidden; }
 .st-breath { width: 220px; height: 220px; border-radius: 50%; border: 3px solid rgba(255,181,71,.8); margin: 0 auto 18px; display: grid; place-items: center; transform: scale(.55);
   transition: transform 4s ease-in-out; box-shadow: 0 0 60px rgba(255,181,71,.25) inset; font: 800 1.2rem var(--font-display); }
 .st-breath.big { transform: scale(1); }
-.st-look { position: absolute; left: 16px; bottom: 18px; z-index: 3; font-size: .78rem; color: #a8a199; background: rgba(0,0,0,.45); padding: 6px 10px; border-radius: 8px; pointer-events: none; }
+.st-look { position: absolute; left: 16px; top: 76px; z-index: 3; font-size: .78rem; color: #a8a199; background: rgba(0,0,0,.45); padding: 6px 10px; border-radius: 8px; pointer-events: none; }
 .mb-tape-video { display: block; width: 100%; max-width: 560px; aspect-ratio: 4 / 3; border-radius: 12px; background: #050506; margin-bottom: 8px; }
 /* camera coach (mb-cam.js): the check panel and the small mirror of you during the talk */
 .st-camsrc { position: absolute; width: 2px; height: 2px; opacity: 0; pointer-events: none; left: 0; top: 0; }
@@ -1195,7 +1195,7 @@ anvil-dropzone { display: contents; }
 .anvil-role-rp-num-v { font: 900 1.35rem/1.1 var(--font-display); }
 .anvil-role-rp-num-l { color: var(--c-muted); font-size: .82rem; }
 .anvil-role-rp-eyes > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 10px 0 4px; }
-.rp-eye { border-radius: 10px; padding: 12px 6px; text-align: center; color: #fff; font-weight: 800; }
+.rp-eye { border-radius: 10px; padding: 12px 6px; text-align: center; color: var(--c-ink); font-weight: 800; }
 .anvil-role-rp-eye-t { white-space: pre-line; }
 .anvil-role-rp-nv { font-size: 1.3rem; }
 .rp-notes { margin-top: 10px; }
@@ -1415,7 +1415,7 @@ anvil-dropzone { display: contents; }
 .cmp-top.ui-wrap { display: flex !important; justify-content: space-between; flex-wrap: wrap; gap: 20px; } .cmp-pick { display: flex; gap: 14px; flex-wrap: wrap; } .cmp-pick .ui-field span { color: #d9d3ca; }
 .cmp-row { display: grid; grid-template-columns: minmax(0, 1.4fr) 5em 5em 5em 130px; gap: 2px 14px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--c-line); } .cmp-head { color: var(--c-muted); font-size: .84rem; font-weight: 700; margin-top: 18px; }
 .anvil-role-cmp-l { font-weight: 800; } .anvil-role-cmp-v, .anvil-role-cmp-d { font: 800 1.08rem/1 var(--font-display); font-variant-numeric: tabular-nums; } .anvil-role-cmp-d.anvil-role-up { color: var(--c-good); } .anvil-role-cmp-d.anvil-role-down { color: var(--c-bad); }
-.anvil-role-cmp-why { grid-column: 1 / -1; color: var(--c-muted); font-size: .9rem; } .anvil-role-cmp-sum { font: 800 1.3rem/1.35 var(--font-display); margin-top: 8px; } .cmp-h2 { margin: 36px 0 6px; font-weight: 900; }
+.anvil-role-cmp-why { grid-column: 1 / -1; color: var(--c-muted); font-size: .9rem; } .anvil-role-cmp-sum { font: 800 1.3rem/1.35 var(--font-display); margin-top: 8px; } .cmp-h2 { margin: 0; padding: 40px 0 6px; font-weight: 900; }
 .cmp-offer { max-width: 60ch; padding: 40px 0; }
 @media (max-width: 640px) { .cmp-row { grid-template-columns: minmax(0, 1fr) 3em 3em 3em; } .cmp-row > :nth-child(5) { display: none; } }
 
@@ -1425,5 +1425,27 @@ anvil-dropzone { display: contents; }
 .st-moments { display: grid; } .st-moment { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 14px; align-items: center; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.1); } .st-moment b { color: #f3efe8; display: block; } .st-moment span { color: #c9c3ba; font-size: .92rem; } .st-moment .st-btn { padding: 8px 10px; }
 .mb-recover { display: flex; gap: 12px 16px; align-items: center; flex-wrap: wrap; padding: 14px 18px; margin: 0 0 22px; background: #ffb547; color: #1a1206; border-radius: 14px; } .mb-recover > div { flex: 1 1 260px; } .mb-recover b, .mb-recover span { display: block; } .mb-recover span { font-size: .92rem; }
 .mb-recover button { background: #1a1206 !important; color: #fff !important; border-color: #1a1206 !important; } .mb-recover button.ghost { background: transparent !important; color: #1a1206 !important; }
-.st .mb-recover { margin: 18px 0 0; }
+.st .mb-recover { margin: 0 0 20px; }
 @media (max-width: 560px) { .st-top { gap: 8px; padding: 10px; } .st-top .st-title { display: none; } .st-top .st-clock { flex: 1; font-size: 1.6rem; } .st-live { font-size: 0; gap: 0; } }
+
+/* Backstage, ladder and drills: open sections and ruled rows instead of box after box */
+.bs-grid { gap: clamp(28px, 5vw, 72px); margin-top: 30px; }
+.bs-col { gap: clamp(30px, 4vw, 48px); }
+.bs-col .ui-card.bs-sec { background: none; border: 0; border-top: 2px solid var(--c-ink); border-radius: 0; box-shadow: none; padding: 16px 0 0; }
+.bs-col .ui-card.bs-sec.bd-card { border-top-color: var(--c-brand); }
+.bs-sess-item .ui-card, .bs-talk-item .ui-card, .bs-first .ui-card { background: none; border: 0; border-top: 1px solid var(--c-line); border-radius: 0; box-shadow: none; padding: 14px 2px; }
+.bs-sess-item .ui-card:hover, .bs-first .ui-card:hover { background: var(--c-surface-2); }
+.bs-level { background: none; border: 0; border-left: 1px solid rgba(255,255,255,.18); border-radius: 0; padding: 4px 0 4px 28px; }
+.bs-mini div { background: none; text-align: left; padding: 4px 0; } .bs-mini { text-align: left; }
+.ld-item .ui-card { background: none; border: 0; border-top: 1px solid var(--c-line); border-radius: 0; box-shadow: none; }
+.dr-card-item .ui-card { background: none; border: 0; border-top: 2px solid var(--c-line); border-radius: 0; box-shadow: none; padding: 18px 0 22px; }
+@media (max-width: 860px) { .bs-level { border-left: 0; padding: 18px 0 0; border-top: 1px solid rgba(255,255,255,.18); } }
+@media (min-width: 761px) {
+  .fh-copy { background: #0b0b0d; border-radius: 18px; padding: 26px 32px 30px; margin-left: -32px; max-width: 560px; }
+  .fh-copy .lp-lead { box-shadow: none; background: none; margin-bottom: 22px; }
+}
+@media (max-width: 760px) { .fh-copy .lp-lead { box-shadow: none; margin-bottom: 20px; } }
+.rp-flow .rp-side .rp-h3 { margin: 32px 0 10px; }
+.rp-line-part { margin-top: 44px !important; }
+.bs-ladder > .ic:first-child, .dr-ladder > .ic:first-child { width: 26px; height: 26px; padding: 0; border-radius: 0; background: currentColor; }
+@media (max-width: 760px) { .st-look { display: none; } }

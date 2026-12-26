@@ -475,6 +475,16 @@ def band(score):
     return {"name": BANDS[-1][1], "line": BANDS[-1][2]}
 
 
+def band_for(confidence, secs):
+    """The band, with an honest line for a run too short to say much. None without a score."""
+    if confidence is None:
+        return None
+    b = band(confidence)
+    if secs and secs < 30:
+        b = dict(b, line="Only %d seconds of talk, so read this score lightly. A full minute says much more." % round(secs))
+    return b
+
+
 def level(xp):
     cur, nxt = LEVELS[0], None
     for i, (need, name) in enumerate(LEVELS):

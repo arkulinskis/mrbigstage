@@ -342,5 +342,5 @@ def score(metrics):
     p = parts(m)
     f = facts(m)
     c = confidence(p)
-    return {"confidence": c, "parts": p, "band": content.band(c) if c is not None else None, "tips": tips(p, m, f), "strengths": strengths(p), "reasons": reasons(p, m, f),
+    return {"confidence": c, "parts": p, "band": content.band_for(c, talk_secs(m)), "tips": tips(p, m, f), "strengths": strengths(p), "reasons": reasons(p, m, f),
             "facts": f, "metrics": m, "enough": (m.get("speak_secs") or 0) >= 8}

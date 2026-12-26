@@ -24,6 +24,7 @@ class Compare(CompareTemplate):
             self.few_part.visible = True
         elif d["locked"]:
             self.offer_part.visible = True
+            self.own_line.text = "Your takes so far: %s." % ", ".join(str(t["confidence"]) for t in d["takes"][-8:])
         elif d["pair"]:
             self._draw(d)
 
@@ -44,7 +45,7 @@ class Compare(CompareTemplate):
             diff = y - x if x is not None and y is not None else None
             if diff is not None and abs(diff) >= 5:
                 (up if diff > 0 else down).append((abs(diff), p["label"].lower()))
-            rows.append({"label": p["label"], "a": "–" if x is None else str(x), "b": "–" if y is None else str(y), "d": self._signed(diff),
+            rows.append({"label": p["label"], "a": "n/a" if x is None else str(x), "b": "n/a" if y is None else str(y), "d": self._signed(diff),
                          "up": None if diff is None or abs(diff) < 5 else diff > 0, "line": skills[p["key"]]["line"], "why": b["reasons"].get(p["key"]) if y is not None else ""})
         self.skills_panel.items = rows
         total = (b["confidence"] or 0) - (a["confidence"] or 0)

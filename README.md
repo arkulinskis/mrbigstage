@@ -43,13 +43,15 @@ conference talk, or just stage fright. Built on [Anvil](https://anvil.works).
 - **Drills** (`#drills`, `#drills/handbook`): twelve drills (Power Pause, Metronome, Filler Zapper, Pitch Ladder, Back Row, Table Topics, Elevator Pitch, Lighthouse eye-contact beacons, Vocal Warm-up, Box Breathing, Hot Seat Q&A, Raise a Glass) with "For you" on the weakest skill; the speaker's handbook (before you go on, structure, voice, body and eyes, Q&A, after the talk).
 - **Reports** (`#report/<id>`): score + change vs the last run, the eleven parts with what each measures (tap a line) and last-run ticks, a second-by-second timeline (loudness, pitch, pace band, pauses, hesitations, rising/fading endings, card changes, gaze strip), playback of the recording kept on this device with a moving cursor, coach tips with drill buttons, the numbers, notes, delete.
 - **Progress** (`#progress`): level (Open Mic → Legend), totals, Stage Confidence over time (click a point), 12-week calendar, skills first-five vs last-five, nerves trend, 16 badges, full history.
+- **Moments and the talk walk** (`Moments.py`, `mb-walk.js`): the finished run drawn as a path across a stage; numbered markers are the seconds worth hearing again, each with what was measured, why it matters and what to try. Clicking plays that second. `#report/example` is a labelled example. `#compare/<id>` puts two takes on one stage (lifetime access, checked on the server).
+- **A run is never lost** (`MB.Drafts`, IndexedDB `mrbigstage-drafts`): copied to the device every few seconds; a closed tab, a failed save, a full disk and an unplugged microphone all have a way on.
 - **Profile:** goal, favourite room, notes, coach, filler-word list, recording and transcript switches, delete recordings on this device.
 
 **For admins** (`#admin`; your admin email (App Secret `admin_emails`) becomes an admin on first sign-in):
 - **Stages:** sessions, minutes, speakers, average score; rooms and drills used, VR vs screen, average per skill, latest sessions (with/without demo speakers).
 - **Feedback inbox, Users, Demo data** (four demo speakers with talks and 16 sessions each, getting better over time).
 
-**Privacy:** the voice is analysed in the browser; only numbers are saved. Recordings stay in the browser (IndexedDB, last 12). The transcript (opt-in) uses the browser's speech service and only counts words.
+**Privacy:** the voice is analysed in the browser; only numbers are saved. Recordings stay in the browser (IndexedDB, last 12). The transcript (opt-in) sends the sound to the browser maker's speech service; the words are kept only on the device, next to the recording.
 
 ## Setting it up in Anvil (once)
 

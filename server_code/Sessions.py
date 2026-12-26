@@ -267,7 +267,7 @@ def _saved(r, me):
     """The answer save_session gave the first time, for a run that is already in the list (no XP twice)."""
     m, p = r["metrics"] or {}, r["parts"] or {}
     f, core = Scoring.facts(m), progress_core(me)
-    sc = {"confidence": r["confidence"], "parts": p, "band": content.band(r["confidence"]) if r["confidence"] is not None else None,
+    sc = {"confidence": r["confidence"], "parts": p, "band": content.band_for(r["confidence"], Scoring.talk_secs(r["metrics"] or {})),
           "tips": Scoring.tips(p, m, f), "strengths": Scoring.strengths(p), "facts": f, "enough": (m.get("speak_secs") or 0) >= 8,
           "reasons": Scoring.reasons(p, m, f)}
     return C.ok(id=r.get_id(), score=sc, xp_gained=0, level=core["level"], level_up=False, new_badges=[], streak=core["streak"],
@@ -298,7 +298,7 @@ def get_report(sid):
     f = Scoring.facts(m)
     d = session_summary(r)
     d.update(parts=p, metrics=m, timeline=r["timeline"] or {}, reflection=r["reflection"] or "",
-             band=content.band(r["confidence"]) if r["confidence"] is not None else None,
+             band=content.band_for(r["confidence"], Scoring.talk_secs(r["metrics"] or {})),
              tips=Scoring.tips(p, m, f), strengths=Scoring.strengths(p), facts=f, mood=r["mood"],
              reasons=Scoring.reasons(p, m, f), moments=moments_for(me, m, r["timeline"]), answers=Moments.answers(r["timeline"]))
     d["fillers"] = prefs_of(me)["fillers_list"]

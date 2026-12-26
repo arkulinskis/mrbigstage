@@ -8,5 +8,5 @@ class EyeTile(EyeTileTemplate):
     def __init__(self, **properties):
         super().__init__(**properties)
         v = self.item["share"] or 0
-        self.box.style["background"] = "rgba(230,43,30,%.2f)" % (0.15 + v * 0.85)
+        self.box.style["background"] = "rgba(230,43,30,%.2f)" % (0.08 + v * 0.3)
         self.text.text = "%s\n%d%%" % (self.item["label"], round(v * 100))
