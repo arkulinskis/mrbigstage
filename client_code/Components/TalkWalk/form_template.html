@@ -1,0 +1,20 @@
+---
+custom_component: true
+toolbox_item:
+  title: Talk walk
+  group: MrBigStage
+help_text: |
+  A finished run as a 3D path across a stage, with its player, recording and transcript (theme/assets/mb-walk.js).
+---
+<div class="mw" anvil:dom-node="root">
+  <div class="mw-host" data-host role="img" aria-label="Your run as a path across the stage. The list below says the same in words."></div>
+  <div class="mw-under">
+    <div class="mw-bar" data-bar></div>
+    <ul class="mw-key" aria-label="What the path shows">
+      <li><i class="ok"></i>comfortable pace</li><li><i class="fast"></i>fast (over 185 words a minute)</li><li><i class="slow"></i>slow (under 110)</li>
+      <li><i class="pz"></i>pause</li><li><i class="um"></i>hesitation sound</li><li anvil:dom-node="eyes_key">nearer the front = facing the audience</li><li>taller = louder</li>
+    </ul>
+    <div data-tape></div>
+  </div>
+  <div class="mw-text" data-words hidden></div>
+</div>

@@ -5,7 +5,7 @@ from anvil import *
 from anvil.js import window
 
 from ._anvil_designer import ReportTemplate
-from ... import mb, router, state
+from ... import lifetime, mb, router, state
 
 FACES = ["", "😌", "🙂", "😬", "😰", "😱"]
 
@@ -22,19 +22,22 @@ def pct(x):
 
 
 class Report(ReportTemplate):
-    """#report/<session id> (saved, members) and #report/guest (the guest's preview, kept in this tab's
-    sessionStorage by the stage). Score ring, the eleven skills (click a bar for what it measures), coaching tips,
-    the second-by-second timeline with the recording kept in this browser (mb-charts.js MB.mountTape), the numbers,
-    where you looked, notes to self, delete."""
+    """#report/<session id> (saved, members), #report/guest (the guest's preview, kept in this tab's sessionStorage by
+    the stage) and #report/example. Score ring, the run as a path across the stage with its recording and transcript
+    (Components/TalkWalk), the moments (server Moments.py; every one of them with lifetime access), the eleven skills
+    with their reasons, coaching tips, answers, timeline, numbers, notes, a picture to share, delete."""
 
     def __init__(self, args=(), **properties):
         super().__init__(**properties)
         self.sid = args[0] if args else "guest"
-        self.guest = self.sid == "guest"
+        self.guest, self.example = self.sid == "guest", self.sid == "example"
+        self.moments_panel.add_event_handler("x-play", self._play)
         self.c = mb.content()
         self.body.visible = False
         self.missing.visible = False
-        if self.guest:
+        if self.example:
+            d = self._from_example()
+        elif self.guest:
             d = self._from_guest()
         else:
             r = anvil.server.call("get_report", self.sid)
@@ -60,7 +63,40 @@ class Report(ReportTemplate):
                 "seconds": p["metrics"].get("secs"), "confidence": sc.get("confidence"), "created": None,
                 "parts": sc.get("parts"), "metrics": p.get("metrics"), "timeline": g.get("timeline") or {}, "band": sc.get("band"),
                 "tips": sc.get("tips"), "strengths": sc.get("strengths"), "facts": sc.get("facts"), "before": None, "reflection": "",
+                "reasons": sc.get("reasons") or {}, "moments": g.get("moments") or {}, "answers": g.get("answers") or [],
                 "kind": p.get("kind"), "drill": p.get("drill"), "talk_id": None, "guest": True}
+
+    def _from_example(self):
+        x = self.c["example"]
+        sc = x["score"]
+        return dict(sc, id="example", title=x["title"], venue="redcircle", crowd=1200, mode="flat", seconds=x["metrics"]["secs"], metrics=x["metrics"],
+                    timeline=x["timeline"], moments=x["moments"], answers=[], before=None, reflection="", kind="sample", guest=True, created=None)
+
+    def _play(self, t, end, **event_args):
+        self.walk.play(t, end)
+
+    def _moments(self, d):
+        mo = d.get("moments") or {}
+        items = [dict(x, n=i + 1) for i, x in enumerate(mo.get("list") or [])]
+        self.moments_part.visible = bool(items)
+        self.moments_panel.items = items
+        locked = mo.get("locked") or 0
+        self.more_button.visible = locked > 0
+        self.more_button.text = "%s in this run" % state.plural(locked, "more moment")
+        note = "The numbers match the markers on the stage. Press one to go there. The limits behind them (3 seconds, 190 words a minute) are rules of thumb, so trust your ear over ours."
+        if self.example:
+            note = "A computer voice read this short toast and the app measured the sound. Where it \"looked\" was added by hand. The average is high, and still about ten seconds would lose the room: that is what the moments are for."
+        self.moments_note.text = note
+        tl = d.get("timeline") or {}
+        self.walk_part.visible = self.line_part.visible = bool(tl.get("vol"))
+        if tl.get("vol"):
+            self.walk.load(tl, items, tape_id=None if self.example else d["id"], src="_/theme/example-talk.mp3" if self.example else None,
+                           title=d.get("title") or "", fillers=d.get("fillers") or self.c.get("fillers") or "")
+
+    @handle("more_button", "click")
+    def more_button_click(self, **event_args):
+        if lifetime.gate("Every moment"):
+            router.show()   # bought meanwhile: fetch the whole list
 
     def _draw(self):
         d, c = self.d, self.c
@@ -71,7 +107,7 @@ class Report(ReportTemplate):
         self.breath.visible = conf is None
         self.ring.label = d["band"]["name"] if d.get("band") else ""
         self.ring.score = conf
-        self.kicker.text = "Preview report" if d.get("guest") else "Report · " + mb.date_time(d.get("created"))
+        self.kicker.text = "Example: a computer voice" if self.example else "Preview report" if d.get("guest") else "Report · " + mb.date_time(d.get("created"))
         self.title.text = d.get("title") or "Talk"
         state.heading(self.title, 1)
         self.band_line.text = d["band"]["line"] if d.get("band") else "No voice score for this one."
@@ -91,10 +127,12 @@ class Report(ReportTemplate):
             "stage/sample" if d.get("kind") == "sample" else "stage/free"
         state.set_attr(self.again, "href", "#" + again)
         self.progress_link.visible = not d.get("guest")
+        self.compare_link.visible = not d.get("guest") and conf is not None and (d.get("takes") or 0) > 1
+        state.set_attr(self.compare_link, "href", router.href("compare", d["id"], (before or {}).get("id")))
         # skills
-        self.parts_panel.items = [{"label": pp["label"], "icon": pp["icon"], "score": p.get(pp["key"]), "what": pp["what"], "ideal": pp["ideal"],
+        self.parts_panel.items = [{"label": pp["label"], "icon": pp["icon"], "score": p.get(pp["key"]), "what": pp["what"], "ideal": pp["ideal"], "reason": (d.get("reasons") or {}).get(pp["key"]),
                                    "mark": (before.get("parts") or {}).get(pp["key"]) if before else None} for pp in c["parts"]]
-        self.parts_note.text = "Tap a line to see what it measures. %sA dash means it couldn't be judged this time (for example eye contact needs VR, the camera, or looking around with the mouse; face and posture need the camera)." % (
+        self.parts_note.text = "Tap a line to see what it measures and what we aim for. %sThe targets are rules of thumb from what most listeners find easy to follow, not laws." % (
             "The thin tick is your previous run. " if before else "")
         # coach
         tips = d.get("tips") or []
@@ -109,7 +147,12 @@ class Report(ReportTemplate):
         tl = d.get("timeline") or {}
         self.timeline.content = window.MB.timeline(mb.js(tl), mb.js({"cursor": True}))
         self.legend.content = window.MB.timelineLegend(bool(tl.get("gaze")))
-        window.MB.mountTape(self.audio.node(), d["id"], mb.js(tl))
+        self._moments(d)
+        ans = d.get("answers") or []
+        self.answers_part.visible = bool(ans)
+        self.answers_panel.items = [{"q": a["q"], "v": "no answer heard" if not a["secs"] else "%s, after %s s" % (mb.fmt_secs(a["secs"]), r1(max(0, a["wait"] or 0), 1))}
+                                    for a in ans]
+        self._card()
         # numbers
         nums = [(f.get("wpm") if f.get("wpm") is not None else "–", "words a minute"),
                 (r1(f.get("fillers_pm"), 1), "hesitations a minute"), (r1(f.get("pauses_pm"), 1), "pauses a minute"),
@@ -151,7 +194,8 @@ class Report(ReportTemplate):
         self.fillers_part.visible = bool(fw)
         self.fillers_panel.items = [{"text": "“%s” × %s" % (w, fw[w]), "kind": "warn"} for w in sorted(fw, key=lambda k: -fw[k])]
         # notes / sign up
-        self.guest_part.visible = bool(d.get("guest"))
+        self.guest_part.visible = self.guest and not state.me()
+        self.example_part.visible = self.example
         self.notes_part.visible = not d.get("guest")
         if not d.get("guest"):
             nb, na = d.get("nerves_before"), d.get("nerves_after")
@@ -160,6 +204,31 @@ class Report(ReportTemplate):
             self.note_box.text = d.get("reflection") or ""
             state.set_control_attr(self.note_box, "aria-label", "Notes to self")
             state.set_control_attr(self.note_box, "maxlength", "1000")
+
+    # ---- the picture
+    def _card_data(self):
+        d = self.d
+        return mb.js({"score": d["confidence"], "band": (d.get("band") or {}).get("name", ""), "title": d.get("title") if self.title_check.checked else "",
+                      "room": "%s, %s people" % (mb.venue_name(d.get("venue")), mb.num(d.get("crowd"))), "secs": d.get("seconds"),
+                      "timeline": d.get("timeline") or {}, "strengths": [s["label"] for s in d.get("strengths") or []]})
+
+    def _card(self):
+        self.share_part.visible = self.d.get("confidence") is not None and not self.example
+        if self.share_part.visible:
+            self.share_button.visible = bool(window.MB.canShare())
+            window.MB.shareCard(self.dom_nodes["card_view"], self._card_data())
+
+    @handle("title_check", "change")
+    def title_check_change(self, **event_args):
+        self._card()
+
+    @handle("card_button", "click")
+    def card_button_click(self, **event_args):
+        window.MB.saveCard(self.dom_nodes["card_view"], False)
+
+    @handle("share_button", "click")
+    def share_button_click(self, **event_args):
+        window.MB.saveCard(self.dom_nodes["card_view"], True)
 
     @handle("save_note_button", "click")
     def save_note_button_click(self, **event_args):

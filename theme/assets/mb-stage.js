@@ -16,11 +16,11 @@
 
     view.innerHTML = '<div class="st" data-st><canvas class="st-cv" data-cv></canvas>' +
       '<div class="st-top" data-hud hidden><span class="st-live"><i></i>Live</span><span class="st-title" data-ttl></span>' +
-      '<span class="st-clock" data-clock>0:00</span><button class="st-btn red" data-end>' + UI.icon('check') + 'Finish</button></div>' +
+      '<span class="st-clock" data-clock>0:00</span><button class="st-btn" data-hold>' + UI.icon('pause') + 'Pause</button><button class="st-btn red" data-end>' + UI.icon('check') + 'Finish</button></div>' +
       '<div class="st-coach" data-coach hidden></div><div class="st-nudge" data-nudge></div><div class="st-center" data-center></div>' +
       '<div class="st-cue" data-cue hidden><button class="st-btn" data-prev aria-label="Previous card">' + UI.icon('back') + '</button>' +
       '<div class="st-cuecard" data-cuecard></div><button class="st-btn" data-next aria-label="Next card">' + UI.icon('arrow') + '</button></div>' +
-      '<div class="st-look" data-look hidden>Drag to look around the room · ← → cards · E to finish</div>' +
+      '<div class="st-look" data-look hidden>Drag to look around the room · ← → cards · P to pause · E to finish</div>' +
       '<div class="st-self" data-self hidden><video data-selfvid playsinline muted aria-label="You, from your camera"></video><span class="st-selftag" data-selftag></span>' +
       '<button class="st-selfx" data-selfhide aria-label="Hide my camera picture">' + UI.icon('x') + '</button></div>' +
       '<div class="st-panel" data-panel><div class="st-card"><div class="st-tag"><i></i>Loading the stage</div><h1>Setting up the room…</h1><p>Lights, seats, a crowd of people. One moment.</p></div></div></div>';
@@ -33,6 +33,9 @@
     var nervesBefore = null, nervesAfter = null, listeners = [];
     var look = { yaw: 0, pitch: 0, drag: null }, clock = { t0: 0, now: 0 };
     var R = null;   // the running talk
+    var held = null;   // 'pause' | 'mic' | 'audio' while a run stands still
+    var draft = null, unsaved = false, bitsLost = false, player = null;   // the copy kept on this device (MB.Drafts)
+    var WHO = ctx.me ? String(ctx.me.id || ctx.me.email || 'me') : 'guest';
     // the camera coach (mb-cam.js): video element, stream, MediaPipe tasks, the runner and the body-language analyser
     var cam = { video: null, stream: null, tasks: null, tick: null, body: null, phase: 0, t0: 0, steady: 0, err: null, hidden: false };
     function on(target, ev, fn, opt) { target.addEventListener(ev, fn, opt); listeners.push([target, ev, fn, opt]); }
@@ -99,13 +102,14 @@
       var t = nowMs / 1000;
       if (mode === 'flat' || !renderer.xr.isPresenting) {
         if (state === 'setup' || state === 'mic' || state === 'loading') look.yaw = Math.sin(t * 0.12) * 0.32;
-        if (cam.tick && (state === 'camcheck' || (mode === 'cam' && /^(intro|talk|qa|between|outro)$/.test(state)))) camFrame(nowMs);
+        if (cam.tick && !held && (state === 'camcheck' || (mode === 'cam' && /^(intro|talk|qa|between|outro)$/.test(state)))) camFrame(nowMs);
         camera.position.set(0, venue ? venue.flatCam.y : 1.66, 0);
         camera.rotation.set(0, 0, 0, 'YXZ'); camera.rotation.order = 'YXZ';
         camera.rotation.y = -look.yaw; camera.rotation.x = look.pitch;
       }
       if (session) { waitForHead(); xrInput(dt); }
-      if (state === 'talk' || state === 'qa') tickTalk(dt);
+      if (held) { /* the run stands still */ }
+      else if (state === 'talk' || state === 'qa') tickTalk(dt);
       else if (state === 'breathe') tickBreathe(dt);
       if (venue) venue.update(dt, t, R ? { gaze: R.gazeNow, q: R.q, silence: voice ? voice.live.silence : 0, t: R.t } : {});
       if (state === 'mic' && voice) micMeter();
@@ -158,10 +162,12 @@
         '<label class="st-check"><input type="checkbox" data-opt="house_lights"' + (S.house_lights ? ' checked' : '') + '>House lights up (see faces better)</label>' +
         '<label class="st-check"><input type="checkbox" data-opt="record"' + (S.record ? ' checked' : '') + '>Record me to play back: voice, plus video with the camera (stays on this device)</label>' +
         (window.ArkMusic ? '<label class="st-check"><input type="checkbox" data-housemusic' + (UI.store.get('house_music', true) ? ' checked' : '') + '>House music while I set up (stops before the mic check)</label>' : '') +
-        (sr ? '<label class="st-check"><input type="checkbox" data-opt="transcript"' + (S.transcript ? ' checked' : '') + '>Transcript for filler words (uses your browser\'s speech service)</label>' : '') +
+        (sr ? '<label class="st-check"><input type="checkbox" data-opt="transcript"' + (S.transcript ? ' checked' : '') + '>Transcript with your filler words marked. While you talk, your browser sends the sound to its own maker\'s speech service (Google for Chrome, Apple for Safari). We never get the words: they stay on this device.</label>' : '') +
         '</div></div>') +
+        '<div data-recover></div>' +
         '<div class="st-actions"><button class="st-btn ghost" data-leave>' + UI.icon('back') + 'Leave</button>' +
         '<button class="st-btn red big" data-tomic>' + (drill && drill.breathing ? 'Begin' : 'Next: mic check') + ' ' + UI.icon('arrow') + '</button></div></div>';
+      MB.recoverBox(panel.querySelector('[data-recover]'), ctx.me, 'st-btn');
     }
     function refreshHints() {
       ['mood', 'prompter', 'coach'].forEach(function (k) {
@@ -201,7 +207,7 @@
       }, function (e) {
         mic.err = e;
         var box = panel.querySelector('[data-micerr]');
-        if (box) box.innerHTML = '<div class="st-error"><b>We can\'t hear you.</b> ' + esc(micError(e)) + '</div>';
+        if (box) box.innerHTML = '<div class="st-error"><b>We can\'t hear you.</b> ' + esc(micError(e)) + '<br><button class="st-btn" data-micagain style="margin-top:10px">' + UI.icon('refresh') + 'Try again</button></div>';
         var note = panel.querySelector('[data-micnote]'); if (note) note.textContent = 'No microphone.';
       });
     }
@@ -217,8 +223,78 @@
         stream = s;
         voice = MB.Voice({ onEvent: onVoiceEvent });
         voice.start(stream);
+        watchMic(s);
       });
     }
+    /* ---------------------------------------------------------------- standing still: your own pause, a lost microphone */
+    function running() { return R && (state === 'talk' || state === 'qa'); }
+    function watchMic(s) {
+      s.getAudioTracks().forEach(function (t) {
+        t.addEventListener('ended', function () {
+          if (!alive || stream !== s) return;
+          if (running()) hold('mic');
+          else if (state === 'mic') { voice.stop(); voice = null; stream = null; showMic(); }
+        });
+      });
+      var ac = voice.context();   // a phone call or another app can stop the sound
+      if (ac) ac.onstatechange = function () { if (alive && running() && !held && ac.state !== 'running' && ac.state !== 'closed') hold('audio'); };
+    }
+    function hold(why) {
+      if (!running() || (held && why === 'pause')) return;
+      held = why;
+      if (voice) voice.paused = true;
+      try { if (recorder && recorder.state === 'recording') recorder.pause(); } catch (e) {}
+      if (transcript) transcript.hold(true);
+      keepDraft(false);
+      var lost = why === 'mic', t = MB.fmtSecs(R.t);
+      if (session) {
+        vrPanel(1.1, 0.62, function (c, w) {
+          c.textAlign = 'left'; c.textBaseline = 'top'; c.fillStyle = '#f3efe8'; c.font = '900 60px Archivo, Arial Black, sans-serif'; c.fillText(lost ? 'Microphone lost' : 'Paused', 60, 70);
+          c.fillStyle = '#c9c3ba'; c.font = '600 32px Inter, Arial, sans-serif';
+          MB.wrapText(c, 'Your first ' + t + ' is safe.', w - 120).forEach(function (l, i) { c.fillText(l, 60, 170 + i * 42); });
+        }, [{ x: 60, y: 440, w: 420, h: 110, label: lost ? 'TRY AGAIN' : 'GO ON', primary: true, action: goOn }, { x: 520, y: 440, w: 420, h: 110, label: 'FINISH', action: function () { release(); vrClear(); finishNow(); } }]);
+      }
+      panel.hidden = false;
+      panel.innerHTML = '<div class="st-card st-held" role="alertdialog" aria-label="' + (lost ? 'Microphone lost' : 'Paused') + '"><h1>' + (lost ? 'We lost your microphone' : why === 'audio' ? 'The sound stopped' : 'Paused at ' + t) + '</h1>' +
+        '<p>' + (lost ? 'It was unplugged or taken by another app. Your first ' + t + ' is safe. Plug it back in, or pick another one, then go on where you were.' :
+          why === 'audio' ? 'A call or another app took the sound. Your first ' + t + ' is safe.' : 'The clock, the recording and the coach are all waiting. Take a breath.') + '</p><div data-micerr></div>' +
+        '<div class="st-actions"><button class="st-btn" data-heldend>' + UI.icon('check') + 'Finish with what I have</button><button class="st-btn red big" data-goon>' + UI.icon(lost ? 'mic' : 'play') + (lost ? 'Try the microphone again' : 'Go on') + '</button></div></div>';
+      var b = panel.querySelector('[data-goon]'); if (b) b.focus();
+    }
+    function release() {
+      held = null; panel.hidden = true;
+      if (voice) { voice.paused = false; var ac = voice.context(); if (ac && ac.state !== 'running') ac.resume(); }
+      try { if (recorder && recorder.state === 'paused') recorder.resume(); } catch (e) {}
+      if (transcript) transcript.hold(false);
+    }
+    function goOn() {
+      if (!held) return;
+      if (held !== 'mic') { release(); if (session) vrClear(); return; }
+      navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1 } }).then(function (s) {
+        if (!alive || !held) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+        stream = s; voice.swap(s); watchMic(s); release(); if (session) vrClear();
+      }, function (e) {
+        var box = panel.querySelector('[data-micerr]');
+        if (box) box.innerHTML = '<div class="st-error">' + esc(micError(e)) + '</div>';
+      });
+    }
+    function finishNow() { if (R && R.talkEnd == null && state === 'talk') R.talkEnd = R.t; finish(); }
+
+    /* ---------------------------------------------------------------- the copy on this device (MB.Drafts) */
+    function keepDraft(done) {
+      if (!R || !draft || R.t < 5) return Promise.resolve(false);
+      draft.payload = buildPayload(); draft.done = !!done; draft.secs = R.t; draft.type = recorder ? recorder.mimeType : (draft.type || '');
+      draft.words = transcript ? transcript.parts : null;
+      return MB.Drafts.save(draft).then(function () { return true; }, function (e) {
+        if (!draft.warned) { draft.warned = true; console.warn('no copy of this run on the device: ' + (e && e.message)); }
+        return false;
+      });
+    }
+    on(window, 'beforeunload', function (e) {
+      if (running() || unsaved || /^(between|outro|saving)$/.test(state)) { if (running()) keepDraft(true); e.preventDefault(); e.returnValue = ''; }
+    });
+    on(document, 'visibilitychange', function () { if (document.hidden && running()) keepDraft(false); });
+
     function micMeter() {
       var now = performance.now();
       if (now - mic.lastDraw < 60) return;
@@ -268,6 +344,11 @@
       Promise.all([MB.Cam.load(), cam.stream ? Promise.resolve(cam.stream) : MB.Cam.open(camVideo())]).then(function (r) {
         if (!alive) { stopCam(); return; }
         cam.tasks = r[0]; cam.stream = r[1];
+        r[1].getVideoTracks().forEach(function (t) { t.addEventListener('ended', function () {   // the camera was unplugged: the voice goes on
+          if (!alive || cam.stream !== r[1]) return;
+          cam.tick = null; cam.err = new Error('camera lost'); if (cam.body) { cam.body.live.face = false; cam.body.live.pose = false; }
+          selfView(false); if (running()) UI.toast('Your camera stopped. Your voice is still recorded and coached.', 'error');
+        }); });
         cam.tick = MB.Cam.runner(cam.tasks, camVideo(), cam.body);
         if (state !== 'camcheck') return;
         attachCam(panel.querySelector('[data-camvid]'));
@@ -386,7 +467,7 @@
       state = 'intro';
       panel.hidden = true;
       audio.init();
-      $('[data-look]').hidden = !onScreen(); $('[data-look]').textContent = mode === 'cam' ? 'Turn your head to look around the room · ← → cards · E to finish' : 'Drag to look around the room · ← → cards · E to finish';
+      $('[data-look]').hidden = !onScreen(); $('[data-look]').textContent = mode === 'cam' ? 'Turn your head to look around the room · ← → cards · P to pause · E to finish' : 'Drag to look around the room · ← → cards · P to pause · E to finish';
       var center = $('[data-center]');
       venue.crowd.state = 'intro';
       if (S.applause) { audio.applause(0.55, 3.2); venue.crowd.applaud(0.6, false); voice && (voice.muted = true); }
@@ -407,17 +488,28 @@
       R = { t: 0, card: 0, gaze: [], gazeNow: 0, gazeCount: [0, 0, 0, 0, 0, 0], gazeSamples: 0, lastGazeAt: 0, hold: { dir: null, since: 0, counted: false }, holds: 0,
         hands: { active: 0, samples: 0 }, sway: { last: null, dist: 0, secs: 0 }, q: 0.65, qs: [], fillerTimes: [], nudgeAt: {}, coachAt: 0, scroll: 0,
         distractNext: 20 + Math.random() * 25, distractions: 0, recovered: 0, pendingRecover: [], target: 0, topic: null, beacon: null, beacons: 0, beaconsHit: 0,
-        qa: null, questions: 0, answerSecs: 0, chimed: false, endHold: 0, backSecs: 0 };
+        qa: null, questions: 0, answerSecs: 0, talkEnd: null, draftAt: 0, chimed: false, endHold: 0, backSecs: 0 };
       if (impromptu) {
         R.topic = C.topics[Math.floor(Math.random() * C.topics.length)];
         cards = [{ text: 'Your topic: ' + R.topic + ' Point, reason, example, point.', slide: R.topic }];
       }
+      held = null; bitsLost = false; unsaved = false;
+      var d = draft = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), who: WHO, title: drill ? drill.name : talk.title, payload: null, done: false };
       R.target = drill ? drill.minutes * 60 : (talk.target_min || 0) * 60;
       if (drill && drill.qa) { cards = []; }
       if (S.record && stream && window.MediaRecorder) {
-        try { chunks = []; recorder = mode === 'cam' && cam.stream ? videoRecorder() : new MediaRecorder(stream); recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); }; recorder.start(1000); } catch (e) { recorder = null; }
+        try {
+          chunks = [];
+          recorder = mode === 'cam' && cam.stream ? videoRecorder() : new MediaRecorder(voice && voice.tape ? voice.tape.stream : stream);
+          recorder.ondataavailable = function (e) {
+            if (!e.data || !e.data.size) return;
+            chunks.push(e.data);
+            if (d.id) MB.Drafts.bit(d.id, chunks.length, e.data).catch(function () { bitsLost = true; });
+          };
+          recorder.start(2000);
+        } catch (e) { recorder = null; UI.toast('This run is not being recorded: ' + (e && e.message || 'the browser said no') + '. The coaching still works.', 'error'); }
       }
-      if (S.transcript && MB.Transcript.supported) transcript = MB.Transcript.start(S.fillers_list || '');
+      if (S.transcript && MB.Transcript.supported) transcript = MB.Transcript.start(S.fillers_list || '', function () { return voice ? voice.now() : R ? R.t : 0; });
       $('[data-center]').innerHTML = '';
       $('[data-hud]').hidden = !onScreen(); $('[data-ttl]').textContent = drill ? drill.name : talk.title;
       $('[data-coach]').hidden = !onScreen() || (S.coach === 'off' && !(drill && drill.live));
@@ -431,7 +523,7 @@
 
     /* camera mode records you on video (voice + picture), kept in this browser like the voice recordings */
     function videoRecorder() {
-      var both = new MediaStream(stream.getAudioTracks().concat(cam.stream.getVideoTracks()));
+      var both = new MediaStream((voice && voice.tape ? voice.tape.stream : stream).getAudioTracks().concat(cam.stream.getVideoTracks()));
       var type = ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].filter(function (t) { return MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t); })[0];
       var opt = { videoBitsPerSecond: 700000, audioBitsPerSecond: 64000 }; if (type) opt.mimeType = type;
       return new MediaRecorder(both, opt);
@@ -583,10 +675,16 @@
         if (t >= p.check) { if (voice && voice.live.silence < 3) R.recovered++; return false; }
         return true;
       });
-      // the clock
-      $('[data-clock]').textContent = R.target ? (t > R.target ? '+' : '') + MB.fmtSecs(Math.abs(R.target - t)) : MB.fmtSecs(t);
-      $('[data-clock]').className = 'st-clock' + (R.target && t > R.target ? ' over' : R.target && R.target - t < 60 ? ' warn' : '');
-      if (R.target && !R.chimed && t >= R.target) { R.chimed = true; audio.chime(true); if (S.coach !== 'off') nudge('Time! Land your last line', false, 'time'); }
+      if (t - R.draftAt >= (session ? 60 : t < 180 ? 8 : 30)) { R.draftAt = t; keepDraft(false); }
+      // the clock: the talk against its target, or this answer
+      var ans = state === 'qa' && R.qa ? t - R.qa.t0 : null;
+      if (ans != null) {
+        $('[data-clock]').textContent = MB.fmtSecs(ans); $('[data-clock]').className = 'st-clock' + (ans > 120 ? ' warn' : '');
+        var at = $('[data-anst]'); if (at && at.textContent !== MB.fmtSecs(ans)) at.textContent = MB.fmtSecs(ans);
+      }
+      if (ans == null) $('[data-clock]').textContent = R.target ? (t > R.target ? '+' : '') + MB.fmtSecs(Math.abs(R.target - t)) : MB.fmtSecs(t);
+      if (ans == null) $('[data-clock]').className = 'st-clock' + (R.target && t > R.target ? ' over' : R.target && R.target - t < 60 ? ' warn' : '');
+      if (state === 'talk' && R.target && !R.chimed && t >= R.target) { R.chimed = true; audio.chime(true); if (S.coach !== 'off') nudge('Time! Land your last line', false, 'time'); }
       if (drill && (drill.impromptu || drill.key === 'elevator') && t >= R.target + (drill.key === 'elevator' ? 5 : 3) && state === 'talk') endTalk();
       if (state === 'qa' && R.qa) R.answerSecs += dt;
     }
@@ -712,8 +810,17 @@
       while (pick.length + out.length < 3 && list.length) out.push(list.splice(Math.floor(Math.random() * list.length), 1)[0]);
       return pick.concat(out);
     }
+    /* a shape for the answer, chosen from the words of the question (a rule of thumb, not a script) */
+    function answerHint(q) {
+      if (/tell (me|us) about (a|the|your) (time|moment|project|situation)|example of|describe a/i.test(q)) return 'A story: the situation, what you had to do, what you did, how it ended.';
+      if (/weakness|fail|mistake|wrong|risk|worr|regret/i.test(q)) return 'Name it plainly first. Then what you changed, or would do.';
+      if (/how much|how many|cost|budget|price|number|percent|revenue|how long/i.test(q)) return 'The number first, then what it rests on. Not sure? Say when you will know.';
+      if (/^why|why (should|do|did|are|is)|what makes/i.test(q)) return 'Your answer in one sentence, then one reason, then one example.';
+      return 'Point, reason, example, and the point again.';
+    }
     function startQA() {
       state = 'qa';
+      if (R.talkEnd == null) R.talkEnd = R.t;
       R.qa = { list: questionSet(), i: -1 };
       cards = []; $('[data-cue]').hidden = !onScreen();
       nextQuestion();
@@ -725,9 +832,10 @@
       var q = R.qa.list[R.qa.i], who = venue.crowd.pick(S.venue === 'arena' ? 30 : 16);
       venue.crowd.ask(who);
       venue.setSlide('Q&A', '');
+      R.qa.t0 = voice ? voice.now() : R.t;
       if (voice) voice.mark('q', q.slice(0, 80));
       var box = $('[data-cuecard]');
-      if (box) box.innerHTML = '<div class="n"><span><i></i>Question ' + (R.qa.i + 1) + ' of ' + R.qa.list.length + '</span><span>Pause, answer, land it</span></div><div class="tx">“' + esc(q) + '”</div><div class="next">Press → when you\'ve answered</div>';
+      if (box) box.innerHTML = '<div class="n"><span><i></i>Question ' + (R.qa.i + 1) + ' of ' + R.qa.list.length + '</span><span><b data-anst>0:00</b> · 30 s to 2 min is plenty</span></div><div class="tx">“' + esc(q) + '”</div><div class="st-shape">' + esc(answerHint(q)) + '</div><div class="next">Press → when you\'ve answered</div>';
       drawHandCard(); drawMonitor(true);
       speak(q);
     }
@@ -764,42 +872,66 @@
     /* ---------------------------------------------------------------- ending */
     function endTalk() {
       if (state !== 'talk') return;
+      if (R.talkEnd == null) R.talkEnd = R.t;
       if ((S.qa || (drill && drill.qa)) && !(R.qa)) { audio.applause(0.35, 2); venue.crowd.applaud(0.35, false); setTimeout(function () { if (alive && R) { venue.crowd.calm(); startQA(); } }, 2200); state = 'between'; return; }
       finish();
     }
     function finish() {
       if (state === 'outro' || state === 'saving' || state === 'results') return;
+      if (held) release();
       state = 'outro';
       var avgQ = R.qs.length ? MB.mean(R.qs.slice(-60)) : 0.6;
       if (voice) voice.muted = true;
       if (transcript) transcript.stop();
       var stopRec = new Promise(function (res) {
-        if (!recorder || recorder.state === 'inactive') return res(null);
-        recorder.onstop = function () { res(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' })); };
-        try { recorder.stop(); } catch (e) { res(null); }
+        var rec = recorder, whole = function () { res(chunks.length ? new Blob(chunks, { type: rec.mimeType || 'audio/webm' }) : null); };
+        if (!rec) return res(null);
+        if (rec.state === 'inactive') return whole();   // it stopped by itself: keep what it had
+        rec.onstop = whole;
+        setTimeout(whole, 4000);   // a recorder that never answers must not hold up the report
+        try { rec.stop(); } catch (e) { whole(); }
       });
       if (S.applause) { audio.applause(Math.min(1, 0.35 + avgQ * 0.8), avgQ > 0.72 ? 6 : 4); venue.crowd.applaud(Math.min(1, 0.3 + avgQ), avgQ > 0.72); }
       $('[data-cue]').hidden = true; $('[data-coach]').hidden = true; $('[data-nudge]').innerHTML = '';
       $('[data-center]').innerHTML = '<div><div class="big">' + (avgQ > 0.72 ? 'Standing ovation!' : avgQ > 0.5 ? 'Thank you!' : 'Thank you.') + '</div><div class="sub">Counting the claps and crunching your numbers…</div></div>';
-      var payload = buildPayload();
+      var payload = buildPayload(), mine = draft, words = transcript ? transcript.parts : null;
+      if (mine) payload.run = mine.id;
+      var kept = keepDraft(true);
       setTimeout(function () {
         if (!alive) return;
         state = 'saving';
         stopRec.then(function (blob) {
           tape = blob;
-          var call = ctx.me ? UI.api('save_session', payload) : UI.api('score_preview', payload);
-          return call.then(function (res) { showResults(res, payload); }, function (e) {
-            state = 'results';
-            $('[data-center]').innerHTML = '';
-            panel.hidden = false;
-            panel.innerHTML = '<div class="st-card"><h1>That didn\'t save</h1><div class="st-error">' + esc(e.message) + '</div><div class="st-actions"><button class="st-btn" data-leave>Leave</button><button class="st-btn red" data-again>Go again</button></div></div>';
-          });
+          return Promise.resolve(kept).then(function (ok) { sendRun(payload, mine, words, ok); });
         });
       }, TEST ? 400 : (S.applause ? 2600 : 900));
     }
+    /* save (or score) the run; when that fails nothing is thrown away and the same run can be sent again */
+    function sendRun(payload, mine, words, kept) {
+      state = 'saving'; unsaved = true;
+      return (ctx.me ? UI.api('save_session', payload) : UI.api('score_preview', payload)).then(function (res) { unsaved = false; showResults(res, payload, mine, words); }, function (e) {
+        if (!alive) return;
+        state = 'results';
+        $('[data-center]').innerHTML = ''; $('[data-hud]').hidden = true; $('[data-look]').hidden = true; selfView(false);
+        panel.hidden = false;
+        var final = !!e.expected && /too short/i.test(e.message || '');
+        if (final) { unsaved = false; if (mine) MB.Drafts.drop(mine.id); }
+        panel.innerHTML = '<div class="st-card"><h1>' + (final ? 'Too short to save' : 'Not saved yet, but nothing is lost') + '</h1><div class="st-error">' + esc(e.message) + '</div>' +
+          (final ? '' : '<p>' + (kept ? 'Your ' + MB.fmtSecs(payload.metrics.secs) + ' run is kept on this device. Try again now, or later: ' + (ctx.me ? 'Backstage' : 'the stage') + ' will offer it.' : 'This browser could not keep a copy, so please stay on this page and try again.') + '</p>') +
+          '<div class="st-actions"><button class="st-btn ghost" data-leave>Leave</button>' + (tape && !final ? '<button class="st-btn" data-savetape>' + UI.icon('down') + 'Download the recording</button>' : '') +
+          '<button class="st-btn' + (final ? ' red' : '') + '" data-again>Go again</button>' + (final ? '' : '<button class="st-btn red big" data-resend>' + UI.icon('refresh') + 'Try again</button>') + '</div></div>';
+        var rs = panel.querySelector('[data-resend]');
+        if (rs) rs.onclick = function () { rs.disabled = true; sendRun(payload, mine, words, kept); };
+      });
+    }
+    function downloadTape() {
+      if (!tape) return;
+      MB.download(tape, (saved ? saved.payload.title : 'recording') + (/^video/.test(tape.type) ? '-video' : ''));
+      unsaved = false;
+    }
     function buildPayload() {
       var tot = Math.max(1, R.gazeSamples), aud = R.gazeCount[1] + R.gazeCount[2] + R.gazeCount[3];
-      var extra = { target_secs: R.target || 0, cards: cards.length, distractions: R.distractions, recovered: R.recovered, questions: R.questions, answer_secs: R.answerSecs,
+      var extra = { target_secs: R.target || 0, cards: cards.length, distractions: R.distractions, recovered: R.recovered, questions: R.questions, answer_secs: R.answerSecs, talk_secs: R.talkEnd == null ? R.t : R.talkEnd,
         tracked_gaze: mode !== 'flat' || R.gazeSamples > 50, gaze_aud: aud / tot, gaze_l: R.gazeCount[1] / Math.max(1, aud), gaze_c: R.gazeCount[2] / Math.max(1, aud),
         gaze_r: R.gazeCount[3] / Math.max(1, aud), gaze_down: R.gazeCount[4] / tot, gaze_back: R.backSecs, holds_pm: R.holds / Math.max(0.2, R.t / 60) };
       if (mode === 'flat') {   // on a flat screen the mouse is your head: only count eyes if you actually looked around
@@ -823,17 +955,38 @@
 
     /* ---------------------------------------------------------------- results */
     var saved = null;
-    function showResults(res, payload) {
+    function showResults(res, payload, mine, words) {
+      if (!alive) { if (mine && res.id) { MB.Drafts.drop(mine.id); if (tape) MB.Tapes.put(res.id, tape, { title: payload.title, when: Date.now() }, words); } return; }
       state = 'results';
       houseMusic('results');
       saved = { res: res, payload: payload };
       var sc = res.score, id = res.id || null;
-      if (tape) MB.Tapes.put(id || 'guest', tape, { title: payload.title, when: Date.now() });
-      if (!id) { try { sessionStorage.setItem('mb.guestReport', JSON.stringify({ score: sc, timeline: res.timeline, payload: { title: payload.title, venue: payload.venue, crowd: payload.crowd, mode: payload.mode, metrics: payload.metrics, kind: payload.kind, drill: payload.drill } })); } catch (e) {} }
+      var meta = { title: payload.title, when: Date.now(), run: mine ? mine.id : null };
+      var stored = tape || (words && words.length) ? MB.Tapes.put(id || 'guest', tape, meta, words) : (id ? Promise.resolve({ ok: true }) : MB.Tapes.del('guest').then(function () { return { ok: true }; }));
+      stored.then(function (r) {
+        if (mine) {   // the run is safe now; a visitor's numbers stay, so an account made afterwards can still have them
+          MB.Drafts.drop(mine.id).then(function () { if (!id && payload.metrics.secs >= 10) MB.Drafts.save(Object.assign({}, mine, { payload: payload, done: true })).catch(function () {}); });
+        }
+        if (!r.ok && tape && alive) {
+          unsaved = true;
+          var box = panel.querySelector('[data-tapelost]');
+          if (box) box.innerHTML = '<div class="st-error"><b>The recording could not be kept.</b> ' + (r.full ? 'This browser\'s storage is full.' : 'This browser would not store it.') + ' Your scores are safe. Download the recording now, or it goes when you leave this page.<br><button class="st-btn" data-savetape style="margin-top:10px">' + UI.icon('down') + 'Download the recording</button></div>';
+        }
+      });
+      if (!id) { try { sessionStorage.setItem('mb.guestReport', JSON.stringify({ score: sc, timeline: res.timeline, moments: res.moments, answers: res.answers, payload: { title: payload.title, venue: payload.venue, crowd: payload.crowd, mode: payload.mode, metrics: payload.metrics, kind: payload.kind, drill: payload.drill } })); } catch (e) { UI.toast('This browser is blocking storage, so the full report can\'t open. Your score is below.', 'error'); } }
       $('[data-center]').innerHTML = ''; $('[data-hud]').hidden = true; $('[data-look]').hidden = true; selfView(false);
       if (session) { vrResults(sc); }
       drawFlatResults(sc, res, id);
       if (venue) { venue.crowd.calm(); venue.crowd.state = 'idle'; }
+    }
+    /* the few seconds worth hearing again; a click plays them from the recording just made */
+    function momentsHtml(res) {
+      var list = (res.moments && res.moments.list) || [];
+      if (!list.length) return '';
+      return '<h3>' + (tape ? 'Hear these seconds again' : 'The seconds to look at') + '</h3><div class="st-moments">' + list.map(function (m) {
+        return '<div class="st-moment' + (m.good ? ' good' : '') + '">' + (tape ? '<button class="st-btn" data-hear="' + m.t + '" data-to="' + m.end + '" aria-label="Play from ' + MB.fmtSecs(m.t) + '">' + UI.icon('play') + MB.fmtSecs(m.t) + '</button>' : '<b class="st-mt">' + MB.fmtSecs(m.t) + '</b>') +
+          '<div><b>' + esc(m.title) + '</b><span>' + esc(m['try']) + '</span></div></div>';
+      }).join('') + '</div>';
     }
     function drawFlatResults(sc, res, id) {
       panel.hidden = false;
@@ -843,18 +996,19 @@
       panel.innerHTML = '<div class="st-card"><div class="st-tag"><i></i>' + (noScore ? 'Done' : 'Stage Confidence') + '</div>' +
         '<div class="st-res">' + (noScore ? '<div style="font-size:4rem">🫁</div>' : MB.ring(sc.confidence, 150, sc.band ? sc.band.name : '')) + '<div>' +
         '<h1>' + (noScore ? (drill && drill.breathing ? 'Nicely breathed.' : 'Too short to score') : esc(sc.band.name)) + '</h1>' +
-        '<p>' + (noScore ? (drill && drill.breathing ? 'Your nervous system thanks you. Notice how you feel now.' : 'Speak for at least ten seconds so we can hear your voice properly.') : esc(sc.band.line)) +
+        '<p>' + (noScore ? (drill && drill.breathing ? 'Notice how you feel now, before you do anything else.' : 'Speak for at least ten seconds so we can hear your voice properly.') : esc(sc.band.line)) +
         (sc.facts && sc.facts.wpm ? ' ' + sc.facts.wpm + ' words a minute, ' + sc.facts.fillers_pm + ' hesitations a minute.' : '') + '</p>' +
         '<div class="st-chips">' + strengths + badges + (res.xp_gained ? '<span class="st-chip">+' + res.xp_gained + ' XP</span>' : '') +
         (res.level_up ? '<span class="st-chip badge">Level up: ' + esc(res.level.name) + '</span>' : '') + (res.streak > 1 ? '<span class="st-chip">🔥 ' + res.streak + '-day streak</span>' : '') + '</div></div></div>' +
         ((sc.tips || []).length ? '<div class="st-tips">' + sc.tips.map(function (t) { return '<div class="st-tip"><b>' + esc(t.label) + ' · ' + t.score + '</b>' + esc(t.text) + '</div>'; }).join('') + '</div>' : '') +
+        momentsHtml(res) + '<div data-tapelost></div>' +
         '<h3>How do you feel now?</h3><div class="st-nerves" data-nerves="after">' + [1, 2, 3, 4, 5].map(function (n) {
           return '<button data-n="' + n + '" class="' + (nervesAfter === n ? 'on' : '') + '"><span>' + NERVE_FACES[n] + '</span>' + esc(C.nerves[n]) + '</button>';
         }).join('') + '</div>' + (info.ladder && id ? '<p class="st-hint">On the ladder: tap “' + esc(C.nerves[2]) + '” or calmer to climb this rung (or come back for a second run).</p>' : '') + (nervesBefore ? '<p class="st-hint">Before: ' + NERVE_FACES[nervesBefore] + ' ' + esc(C.nerves[nervesBefore]) + '</p>' : '') +
         (id ? '<h3>One line for next time</h3><textarea data-reflect maxlength="1000" placeholder="What went well? One thing to change?"></textarea>' : '') +
         '<div class="st-actions"><button class="st-btn ghost" data-leave>' + UI.icon('back') + (info.ladder ? 'The ladder' : 'Leave') + '</button><button class="st-btn" data-again>' + UI.icon('refresh') + 'Go again</button>' +
         (noScore && drill && drill.breathing ? '' : '<button class="st-btn red big" data-report>' + UI.icon('chart') + 'Full report</button>') + '</div>' +
-        (!ctx.me ? '<p class="st-hint" style="text-align:right;margin-top:10px">This was a preview. <a href="#auth/signup" data-go="auth/signup" style="color:#ff6a5c">Create a free account</a> to save your talks, reports and progress.</p>' : '') + '</div>';
+        (!ctx.me ? '<p class="st-hint" style="text-align:right;margin-top:10px">This was a preview. <a href="#auth/signup" data-go="auth/signup" style="color:#ff6a5c">Create a free account</a> and this run comes with you.</p>' : '') + '</div>';
     }
     /* the note and "how do you feel now" (which climbs ladder rungs) are real data: say when they weren't saved */
     function reflectFailed(e) { UI.toast('Your note and feelings were not saved: ' + (e && e.message || 'please try again.'), 'error'); }
@@ -899,7 +1053,7 @@
         var payload = { kind: 'drill', drill: drill.key, title: drill.name, venue: S.venue, crowd: 1, mood: S.mood, mode: mode, nerves_before: nervesBefore, nerves_after: null,
           metrics: { secs: B.t }, timeline: { step: 1, events: [] } };
         B = null;
-        (ctx.me ? UI.api('save_session', payload) : UI.api('score_preview', payload)).then(function (res) { showResults(res, payload); });
+        draft = null; sendRun(payload, null, null, false);
       }
     }
 
@@ -1040,6 +1194,8 @@
 
     /* ---------------------------------------------------------------- again / leave */
     function again() {
+      if (player) { player.stop(); player = null; }
+      unsaved = false; held = null; draft = null;
       saveReflection();
       R = null; tape = null; saved = null; recorder = null; transcript = null; nervesAfter = null; scrollWords = null;
       cards = drill ? (drill.cards || []).slice() : (talk.cards || []).slice();
@@ -1054,6 +1210,12 @@
     /* ---------------------------------------------------------------- DOM events */
     view.addEventListener('click', function (e) {
       var b;
+      if (e.target.closest('[data-hold]')) { hold('pause'); return; }
+      if (e.target.closest('[data-goon]')) { goOn(); return; }
+      if (e.target.closest('[data-heldend]')) { release(); finishNow(); return; }
+      if (e.target.closest('[data-micagain]')) { showMic(); return; }
+      if (e.target.closest('[data-savetape]')) { downloadTape(); return; }
+      if ((b = e.target.closest('[data-hear]')) && tape) { houseMusic(null); player = player || MB.Player(tape); player.play(+b.getAttribute('data-hear') - 0.6, +b.getAttribute('data-to') + 0.6); return; }
       if ((b = e.target.closest('[data-venue]'))) { S.venue = b.getAttribute('data-venue'); panel.querySelectorAll('[data-venue]').forEach(function (x) { x.classList.toggle('on', x === b); }); panel.querySelector('[data-vblurb]').textContent = venueInfo().blurb; panel.querySelector('[data-crowdn]').textContent = MB.num(crowdCount()); savePrefs(); rebuildSoon(); return; }
       if ((b = e.target.closest('[data-seg] button'))) {
         var k = b.parentNode.getAttribute('data-seg'); S[k] = b.getAttribute('data-v');
@@ -1109,11 +1271,13 @@
     view.addEventListener('dblclick', function (e) { if (e.target.closest('[data-cuecard]')) nextCard(); });
     on(document, 'keydown', function (e) {
       if (e.target.matches && e.target.matches('input, textarea')) return;
+      if (held && !/^[pP]$/.test(e.key)) return;
       if (state === 'talk' || state === 'qa') {
         if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); nextCard(); }
         else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prevCard(); }
         else if (e.key === 'ArrowUp' && R) { R.scroll = Math.max(0, R.scroll - 4); drawScrollCue(); }
         else if (e.key === 'ArrowDown' && R) { R.scroll += 4; drawScrollCue(); }
+        else if (e.key === 'p' || e.key === 'P') { if (held) goOn(); else hold('pause'); }
         else if (e.key === 'e' || e.key === 'E') { if (state === 'qa') finish(); else endTalk(); }
       }
     });
@@ -1124,7 +1288,9 @@
       navigator.xr.isSessionSupported('immersive-vr').catch(function () { return false; }),
       navigator.xr.isSessionSupported('immersive-ar').catch(function () { return false; })]).then(function (r) { xrOK = { vr: !!r[0], ar: !!r[1] }; }) : Promise.resolve();
     function destroy() {
+      if (running()) { if (R.talkEnd == null) R.talkEnd = R.t; keepDraft(true); }   // left in the middle: Backstage offers it
       alive = false;
+      if (player) player.stop();
       clearTimeout(rebuildTimer);
       houseMusic(null);
       try { if (session) session.end(); } catch (e) {}
@@ -1153,7 +1319,7 @@
       buildVenue();
       showSetup();
       window.MB_STAGE = { state: function () { return state; }, R: function () { return R; }, voice: function () { return voice; }, venue: function () { return venue; },
-        S: function () { return S; }, cam: function () { return cam; }, begin: begin, endTalk: endTalk, finish: finish, nextCard: nextCard, vrPreview: function (w) { if (w === 'results' && saved) vrResults(saved.res.score); else vrReady(); } };
+        S: function () { return S; }, hold: hold, goOn: goOn, stream: function () { return stream; }, draft: function () { return draft; }, cam: function () { return cam; }, begin: begin, endTalk: endTalk, finish: finish, nextCard: nextCard, vrPreview: function (w) { if (w === 'results' && saved) vrResults(saved.res.score); else vrReady(); } };
     }, function (e) {
       panel.hidden = false;
       panel.innerHTML = '<div class="st-card"><h1>The stage didn\'t open</h1><div class="st-error">' + esc(e && e.message || 'Something went wrong.') + '</div><div class="st-actions"><button class="st-btn" data-leave>Leave</button></div></div>';

@@ -18,6 +18,7 @@ class Home(HomeTemplate):
         super().__init__(**properties)
         self.goals_panel.add_event_handler("x-goal", self._goal)
         self.bigday_part.visible = False
+        window.MB.recoverBox(self.dom_nodes["recover"], mb.js(state.me()))
         self.d = state.call("get_home")
         self.c = mb.content()
         if self.d:

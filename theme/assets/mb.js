@@ -339,6 +339,7 @@
       freqBuf = new Float32Array(analyser.frequencyBinCount);
       node = ctx.createScriptProcessor(HOP, 1, 1);
       zero = ctx.createGain(); zero.gain.value = 0;
+      try { V.tape = ctx.createMediaStreamDestination(); src.connect(V.tape); } catch (e) { V.tape = null; }   // the recorder listens here, so a new microphone goes on in the same recording
       src.connect(hp); hp.connect(analyser); hp.connect(node); node.connect(zero); zero.connect(ctx.destination);
       node.onaudioprocess = function (e) { if (!V.paused) frame(e.inputBuffer.getChannelData(0)); };
       if (ctx.state === 'suspended') ctx.resume();
@@ -349,6 +350,15 @@
       try { if (ctx) ctx.close(); } catch (e) {}
       node = src = ctx = null;
     };
+    /* another microphone in the middle of a run (the first one was unplugged) */
+    V.swap = function (mediaStream) {
+      if (!ctx) return;
+      try { if (src) src.disconnect(); } catch (e) {}
+      stream = mediaStream; src = ctx.createMediaStreamSource(stream);
+      src.connect(hp); if (V.tape) src.connect(V.tape);
+      if (ctx.state !== 'running') ctx.resume();
+    };
+    V.context = function () { return ctx; };
     V.calibrate = function () { if (calib.length > 8) V.floor = Math.max(-72, MB.median(calib)); V.calibrated = true; };
     /* Start counting from now (after the mic check): forget frames and events so far, keep the noise floor. */
     V.reset = function () {
@@ -467,13 +477,13 @@
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   MB.Transcript = {
     supported: !!SR,
-    start: function (fillerList) {
+    start: function (fillerList, now) {   // now() = seconds of the run, so every phrase knows when it was said
       if (!SR) return null;
       var words = fillerList.split(',').map(function (w) { return w.trim().toLowerCase(); }).filter(Boolean)
         .sort(function (a, b) { return b.length - a.length; });
-      var T = { text: '', words: 0, fillers: 0, byWord: {}, alive: true, rec: null };
+      var T = { text: '', words: 0, fillers: 0, byWord: {}, alive: true, rec: null, parts: [], error: null, now: now || null, last: 0, fails: 0, held: false };
       function count(chunk) {
-        var s = ' ' + chunk.toLowerCase().replace(/[^a-z' ]+/g, ' ').replace(/\s+/g, ' ') + ' ';
+        var s = ' ' + chunk.toLowerCase().replace(/[^\p{L}' ]+/gu, ' ').replace(/\s+/g, ' ') + ' ';
         T.words += s.trim() ? s.trim().split(' ').length : 0;
         words.forEach(function (w) {
           var re = new RegExp(' ' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?= )', 'g'), n = (s.match(re) || []).length;
@@ -485,17 +495,29 @@
           var r = new SR(); T.rec = r;
           r.continuous = true; r.interimResults = false; r.lang = navigator.language || 'en-US';
           r.onresult = function (e) {
-            for (var i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) { var c = e.results[i][0].transcript; T.text += c + ' '; count(c); }
+            for (var i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) { var c = e.results[i][0].transcript.trim(), at = T.now ? T.now() : 0; if (!c || T.held) continue; T.text += c + ' '; count(c); T.parts.push([Math.round(T.last * 10) / 10, Math.round(at * 10) / 10, c]); T.last = at; }
           };
-          r.onend = function () { if (T.alive) setTimeout(go, 150); };
-          r.onerror = function (e) { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') T.alive = false; };
+          r.onend = function () { if (T.alive && !T.held) setTimeout(go, 150); };
+          r.onerror = function (e) { if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') { T.alive = false; T.error = e.error; } else if (e.error === 'network') { T.error = 'network'; if (++T.fails > 5) T.alive = false; } };
+          r.onspeechstart = function () { if (T.now) T.last = Math.max(T.last, T.now() - 0.3); };
           r.start();
         } catch (e) { T.alive = false; }
       }
       go();
+      T.hold = function (on) { T.held = on; if (on) { try { T.rec && T.rec.stop(); } catch (e) {} } else { T.last = T.now ? T.now() : 0; if (T.alive) setTimeout(go, 200); } };
       T.stop = function () { T.alive = false; try { T.rec && T.rec.stop(); } catch (e) {} };
       return T;
     }
+  };
+  /* The words with the fillers marked: [[text, isFiller], ...] */
+  MB.markFillers = function (text, list) {
+    var words = String(list || '').split(',').map(function (w) { return w.trim(); }).filter(Boolean).sort(function (a, b) { return b.length - a.length; });
+    if (!words.length) return [[text, false]];
+    var re = new RegExp("(^|[^\\p{L}'])(" + words.map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'); }).join('|') + ")(?![\\p{L}'])", 'giu');
+    var out = [], from = 0, m;
+    while ((m = re.exec(text))) { var a = m.index + m[1].length; if (a > from) out.push([text.slice(from, a), false]); out.push([m[2], true]); from = a + m[2].length; re.lastIndex = from; }
+    if (from < text.length) out.push([text.slice(from), false]);
+    return out;
   };
 
   /* ------------------------------------------------------------------ recordings kept on this device (IndexedDB) */
@@ -518,28 +540,76 @@
         return new Promise(function (res, rej) {
           var t = d.transaction('tapes', mode), st = t.objectStore('tapes'), out = fn(st);
           t.oncomplete = function () { res(out && out.result !== undefined ? out.result : out); };
-          t.onerror = function () { rej(t.error); };
+          t.onerror = t.onabort = function () { rej(t.error || new Error('This browser could not store it.')); };
         });
       });
     }
     return {
-      put: function (id, blob, meta) {
-        return tx('readwrite', function (st) { st.put({ id: id, blob: blob, meta: meta || {}, at: Date.now() }); })
+      /* resolves {ok: true} or {ok: false, full} : the caller tells the speaker, a lost recording is never silent */
+      put: function (id, blob, meta, words) {
+        return tx('readwrite', function (st) { st.put({ id: id, blob: blob, meta: meta || {}, at: Date.now(), words: words || null }); })
           .then(function () { return tx('readonly', function (st) { return st.getAll(); }); })
           .then(function (all) {
             all.sort(function (a, b) { return b.at - a.at; });
             var old = all.slice(KEEP);
             if (old.length) return tx('readwrite', function (st) { old.forEach(function (o) { st.delete(o.id); }); });
-          }).catch(function () {});
+          }).then(function () { return { ok: true }; }, function (e) { return { ok: false, full: !!e && e.name === 'QuotaExceededError', error: String(e && e.message || e) }; });
       },
       get: function (id) { return tx('readonly', function (st) { return st.get(id); }).catch(function () { return null; }); },
       del: function (id) { return tx('readwrite', function (st) { st.delete(id); }).catch(function () {}); },
       clear: function () { return tx('readwrite', function (st) { st.clear(); }).catch(function () {}); },
       count: function () { return tx('readonly', function (st) { return st.count(); }).catch(function () { return 0; }); },
       rename: function (from, to) {
-        return MB.Tapes.get(from).then(function (r) { if (r) return MB.Tapes.put(to, r.blob, r.meta).then(function () { return MB.Tapes.del(from); }); });
+        return MB.Tapes.get(from).then(function (r) { if (r) return MB.Tapes.put(to, r.blob, r.meta, r.words).then(function () { return MB.Tapes.del(from); }); });
       }
     };
+  })();
+
+  /* ------------------------------------------------------------------ the copy of a run while it happens
+     Every few seconds the stage writes the numbers and the new pieces of the recording here, on this device. It is
+     thrown away once the run is safely saved. A closed tab, a crash or a failed save leaves it, and Backstage or the
+     stage offers it again (MB.Drafts.waiting). One row in `runs`, the sound in `bits` keyed [run, number]. */
+  MB.Drafts = (function () {
+    var dbP = null;
+    function db() {
+      if (!dbP) dbP = new Promise(function (res, rej) {
+        try {
+          var r = indexedDB.open('mrbigstage-drafts', 1);
+          r.onupgradeneeded = function () { r.result.createObjectStore('runs', { keyPath: 'id' }); r.result.createObjectStore('bits', { keyPath: ['run', 'n'] }); };
+          r.onsuccess = function () { res(r.result); };
+          r.onerror = function () { dbP = null; rej(r.error); };
+        } catch (e) { dbP = null; rej(e); }
+      });
+      return dbP;
+    }
+    function tx(mode, fn) {
+      return db().then(function (d) {
+        return new Promise(function (res, rej) {
+          var t = d.transaction(['runs', 'bits'], mode), out = fn(t.objectStore('runs'), t.objectStore('bits'));
+          t.oncomplete = function () { res(out && 'result' in out ? out.result : null); };
+          t.onerror = t.onabort = function () { rej(t.error || new Error('This browser could not store it.')); };
+        });
+      });
+    }
+    function range(id) { return IDBKeyRange.bound([id, 0], [id, 1e9]); }
+    var D = {
+      save: function (run) { run.at = Date.now(); return tx('readwrite', function (r) { r.put(run); }); },
+      bit: function (id, n, blob) { return tx('readwrite', function (r, b) { b.put({ run: id, n: n, blob: blob }); }); },
+      sound: function (id, type) {
+        return tx('readonly', function (r, b) { return b.getAll(range(id)); }).then(function (all) {
+          return all && all.length ? new Blob(all.map(function (x) { return x.blob; }), { type: type || (all[0].blob && all[0].blob.type) || 'audio/webm' }) : null;
+        });
+      },
+      drop: function (id) { return tx('readwrite', function (r, b) { r.delete(id); b.delete(range(id)); }).catch(function (e) { console.warn('draft not removed', e); }); },
+      /* runs of this person that were never saved; the one still going on in another tab (written < 20 s ago) is left alone */
+      waiting: function (who) {
+        return tx('readonly', function (r) { return r.getAll(); }).then(function (all) {
+          return (all || []).filter(function (x) { return x.who === who && (x.done || Date.now() - x.at > 20000) && x.payload && x.payload.metrics && x.payload.metrics.secs >= 10; })
+            .sort(function (a, b) { return b.at - a.at; });
+        }, function () { return []; });
+      }
+    };
+    return D;
   })();
 
   /* ------------------------------------------------------------------ charts (SVG) */

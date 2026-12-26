@@ -1,0 +1,40 @@
+<anvil-form layout="MrBigStage.Layouts.Shell">
+  <anvil-block slot="content">
+    <section class="rp-hero cmp-hero">
+      <div class="ui-wrap cmp-top">
+        <div>
+          <anvil-component type="Label" name="title" prop:text="Two takes, side by side" prop:role='["rp-title"]'></anvil-component>
+          <anvil-component type="Label" name="lead" prop:role='["rp-line"]'></anvil-component>
+        </div>
+        <div class="cmp-pick" anvil:name="pickers">
+          <label class="ui-field"><span>Earlier take</span><anvil-component type="DropDown" name="a_box"></anvil-component></label>
+          <label class="ui-field"><span>Later take</span><anvil-component type="DropDown" name="b_box"></anvil-component></label>
+        </div>
+      </div>
+      <div anvil:name="walk_part">
+        <anvil-component type="MrBigStage.Components.TalkWalk" name="walk"></anvil-component>
+      </div>
+    </section>
+    <div class="ui-wrap">
+      <div class="cmp-offer" anvil:name="offer_part">
+        <h2>See what changed between two runs</h2>
+        <p>Put any two takes of the same talk on one stage: both paths, every score with its reason, the seconds that went away, and each skill over all your takes.</p>
+        <anvil-component type="Button" name="offer_button" prop:text="See lifetime access" prop:role='["btn", "btn-primary"]'></anvil-component>
+      </div>
+      <div class="ui-empty" anvil:name="few_part">
+        <i class="ic ic-repeat"></i>
+        <h2>One take so far</h2>
+        <p>Do this talk or drill a second time and the two runs meet here.</p>
+        <a class="ui-btn primary" href="#home">Backstage</a>
+      </div>
+      <div anvil:name="table_part">
+        <anvil-component type="Label" name="summary" prop:role='["cmp-sum"]'></anvil-component>
+        <div class="cmp-row cmp-head" aria-hidden="true"><span></span><span>Earlier</span><span>Later</span><span>Change</span><span>All takes</span></div>
+        <anvil-component type="RepeatingPanel" name="skills_panel" prop:item_template="MrBigStage.Items.CompareRow"></anvil-component>
+        <h2 class="cmp-h2">What happened, counted</h2>
+        <anvil-component type="RepeatingPanel" name="counts_panel" prop:item_template="MrBigStage.Items.CompareRow"></anvil-component>
+        <p class="fine-print">Rooms, microphones and tiredness move these numbers too. Two or three points either way is noise; look for changes of five or more that stay.</p>
+      </div>
+    </div>
+  </anvil-block>
+</anvil-form>

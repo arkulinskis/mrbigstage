@@ -27,7 +27,7 @@ FIELDS = {
     "gaze_aud": (0, 1), "gaze_l": (0, 1), "gaze_c": (0, 1), "gaze_r": (0, 1), "gaze_down": (0, 1), "gaze_back": (0, 7200),
     "holds_pm": (0, 60), "gest_share": (0, 1), "sway": (0, 5),
     "face_share": (0, 1), "smile_share": (0, 1), "blink_pm": (0, 120), "upright_share": (0, 1), "face_touch": (0, 1000),
-    "distractions": (0, 100), "recovered": (0, 100), "cards": (0, 500), "questions": (0, 20), "answer_secs": (0, 3600),
+    "distractions": (0, 100), "recovered": (0, 100), "cards": (0, 500), "questions": (0, 20), "answer_secs": (0, 3600), "talk_secs": (0, 7200),
     "beacons": (0, 200), "beacons_hit": (0, 200),
 }
 FLAGS = {"transcript", "tracked_gaze", "tracked_hands", "tracked_face"}
@@ -74,6 +74,11 @@ def wpm(m):
         return None
     words = m.get("words") if m.get("transcript") and m.get("words") else (m.get("syllables") or 0) * WORDS_PER_SYLLABLE
     return words / (span / 60.0)
+
+
+def talk_secs(m):
+    """The talk itself, without the questions afterwards (runs saved before Dec 2026 only have the total)."""
+    return m.get("talk_secs") or m.get("secs") or 0
 
 
 def parts(m):
@@ -163,9 +168,9 @@ def parts(m):
     else:
         P["face"] = None
 
-    tgt = m.get("target_secs") or 0
-    if tgt >= 10 and (m.get("secs") or 0) >= 5:
-        P["timing"] = clamp(band(m["secs"] / tgt, 0.45, 0.9, 1.1, 1.6))
+    tgt, took = m.get("target_secs") or 0, talk_secs(m)
+    if tgt >= 10 and took >= 5:
+        P["timing"] = clamp(band(took / tgt, 0.45, 0.9, 1.1, 1.6))
     else:
         P["timing"] = None
 
@@ -223,7 +228,7 @@ def _tip(key, m, f):
     if key == "expression":
         return "Your pitch moved about %.1f semitones. Let it climb for questions and excitement, and fall to land statements." % (m.get("pitch_std") or 0)
     if key == "steadiness":
-        return "Your voice wobbled a little: that's adrenaline. Two rounds of box breathing and a hum before you start steady it."
+        return "Your pitch or loudness wobbled a little from moment to moment. Nerves can do that, and so can a cold or a weak microphone. Two rounds of box breathing and a hum before you start steady it."
     if key == "endings":
         ph = m.get("phrases") or 1
         if (m.get("uptalk") or 0) >= (m.get("trail") or 0):
@@ -240,20 +245,79 @@ def _tip(key, m, f):
         if (m.get("sway") or 0) > 0.3:
             return "You swayed quite a bit. Plant your feet; move with purpose to a new spot, then stand still."
         if m.get("face_touch") and m["face_touch"] / max(0.2, (m.get("span_secs") or m.get("secs") or 60) / 60.0) > 0.5:
-            return "Your hands went to your face %d times. That reads as nerves: rest them loosely at your sides or together at your waist between gestures." % int(m["face_touch"])
+            return "Your hands went to your face %d times. People notice that more than you do: rest them loosely at your sides or together at your waist between gestures." % int(m["face_touch"])
         if m.get("upright_share") is not None and m["upright_share"] < 0.7:
             return "You slumped for %d%% of the talk. Feet under your shoulders, chest up, crown of the head to the ceiling, then breathe." % int(100 - m["upright_share"] * 100)
         return "Your hands stayed low or out of sight. Let gestures happen above the waist, palms open, to show size, number and direction."
     if key == "face":
         if (m.get("blink_pm") or 0) > 30:
-            return "You blinked about %d times a minute (calm is 8 to 25). That's adrenaline: a slow breath out before each new point settles it." % int(m.get("blink_pm"))
+            return "You blinked about %d times a minute (8 to 25 is usual). Nerves can do that, and so can a dry room or a bright screen. Try a slow breath out before each new point." % int(m.get("blink_pm"))
         return "You smiled %d%% of the time. Smile on your first line and at every story: the room smiles back and relaxes." % int((m.get("smile_share") or 0) * 100)
     if key == "timing":
-        tgt, secs = m.get("target_secs") or 0, m.get("secs") or 0
+        tgt, secs = m.get("target_secs") or 0, talk_secs(m)
         if secs > tgt:
             return "You ran %d seconds over. Cut one example rather than talking faster." % int(secs - tgt)
         return "You finished %d seconds early. Pause more, and let your best story breathe." % int(tgt - secs)
     return ""
+
+
+def reasons(p, m, f):
+    """One sentence a part: the measured numbers behind the score, or why there is none. Shown beside every bar."""
+    out, mins = {}, max(1.0, m.get("span_secs") or m.get("secs") or 1) / 60.0
+    short = (m.get("speak_secs") or 0) < 8
+    voice = "Not scored: fewer than 8 seconds of speech."
+    plural = lambda n, w: "%d %s%s" % (n, w, "" if n == 1 else "s")   # noqa: E731
+    pct = lambda x: "%d%%" % round((x or 0) * 100)   # noqa: E731
+    for key in p:
+        if p[key] is None:
+            out[key] = {"eyes": "Not measured. It needs VR, the camera, or looking around with the mouse.",
+                        "presence": "Not measured. It needs VR controllers, or the camera with your shoulders in the picture.",
+                        "face": "Not measured. It needs the camera.",
+                        "timing": "Not scored: this run had no target length.",
+                        "endings": voice if short else "Not scored: fewer than 3 full sentences were heard."}.get(key, voice if short else "Not enough voice was heard to judge this.")
+            continue
+        if key == "pace":
+            t = "%d words a minute on average" % (f.get("wpm") or 0)
+            if (m.get("rush") or 1) > 1.2:
+                t += ", and the last third was %d%% faster than the first" % round((m["rush"] - 1) * 100)
+            elif (m.get("pace_cv") or 0) > 0.35:
+                t += ", with big swings between slow and fast"
+        elif key == "pauses":
+            t = "%s of half a second or more (%.1f a minute), %.1f s on average" % (plural(int(m.get("pauses") or 0), "pause"), f.get("pauses_pm") or 0, m.get("pause_mean") or 0)
+            if m.get("pause_long"):
+                t += "; %d lasted 3 s or longer" % int(m["pause_long"])
+        elif key == "fillers":
+            a, b = int(m.get("fillers") or 0), int(m.get("word_fillers") or 0)
+            t = "%s in %s" % (plural(a, "hesitation sound"), "%.1f min" % mins)
+            if m.get("transcript"):
+                t += " and %s in the transcript" % plural(b, "filler word")
+        elif key == "projection":
+            t = "Your voice sat %d dB above the room noise and moved by %.1f dB" % (round(m.get("vol_snr") or 0), m.get("vol_var") or 0)
+            if m.get("quiet_share"):
+                t += "; %s of it was hard to hear" % pct(m["quiet_share"])
+        elif key == "expression":
+            t = "Your pitch moved by %.1f semitones" % (m.get("pitch_std") or 0)
+            if m.get("monotone_share"):
+                t += "; %s of the 10-second stretches were nearly flat" % pct(m["monotone_share"])
+        elif key == "steadiness":
+            t = "Tiny pitch wobble of %.2f semitones, and a voice that is %s clear. The microphone matters here too" % (m.get("jitter") or 0, pct(m.get("clarity")))
+        elif key == "endings":
+            t = "Of %d sentences, %d ended rising and %d faded away" % (int(m.get("phrases") or 0), int(m.get("uptalk") or 0), int(m.get("trail") or 0))
+        elif key == "eyes":
+            t = "%s of the time facing the audience: %s left, %s centre, %s right" % (pct(m.get("gaze_aud")), pct(m.get("gaze_l")), pct(m.get("gaze_c")), pct(m.get("gaze_r")))
+        elif key == "presence":
+            t = "Hands moving above the waist %s of the time, swaying %.2f m a second" % (pct(m.get("gest_share")), m.get("sway") or 0)
+            if m.get("face_touch"):
+                t += ", %s to your face" % plural(int(m["face_touch"]), "touch").replace("touchs", "touches")
+        elif key == "face":
+            t = "Smiling %s of the time, %d blinks a minute" % (pct(m.get("smile_share")), round(m.get("blink_pm") or 0))
+        elif key == "timing":
+            d = int(round(talk_secs(m) - (m.get("target_secs") or 0)))
+            t = "On the second" if d == 0 else "%d seconds %s your target" % (abs(d), "over" if d > 0 else "under")
+        else:
+            t = ""
+        out[key] = t + "." if t else ""
+    return out
 
 
 def tips(p, m, f, n=3):
@@ -278,5 +342,5 @@ def score(metrics):
     p = parts(m)
     f = facts(m)
     c = confidence(p)
-    return {"confidence": c, "parts": p, "band": content.band(c) if c is not None else None, "tips": tips(p, m, f), "strengths": strengths(p),
+    return {"confidence": c, "parts": p, "band": content.band(c) if c is not None else None, "tips": tips(p, m, f), "strengths": strengths(p), "reasons": reasons(p, m, f),
             "facts": f, "metrics": m, "enough": (m.get("speak_secs") or 0) >= 8}

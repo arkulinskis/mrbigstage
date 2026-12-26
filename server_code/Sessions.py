@@ -13,7 +13,7 @@ import anvil.tables as tables
 import anvil.tables.query as tq
 
 from . import common as C
-from . import content, DemoData, Scoring, Talks
+from . import content, content_example, DemoData, Lifetime, Moments, Scoring, Talks
 
 KINDS = {"talk", "drill", "impromptu", "sample"}
 MODES = {"vr", "ar", "flat", "cam"}
@@ -82,7 +82,16 @@ def set_goal(goal):
 # ------------------------------------------------------------------------------------------------ content + stage
 @anvil.server.callable
 def get_content():
-    return content.public()
+    return dict(content.public(), example=example_run(), fillers=DEFAULT_PREFS["fillers_list"])
+
+
+def example_run():
+    """The labelled example a visitor can walk through: scored and coached exactly like a real run."""
+    m, tl = content_example.EXAMPLE["metrics"], content_example.EXAMPLE["timeline"]
+    s = Scoring.score(m)
+    every = Moments.find(m, tl)
+    return {"title": content_example.EXAMPLE_TITLE, "score": _score_public(s), "metrics": s["metrics"], "timeline": tl,
+            "moments": {"list": Moments.pick(every), "total": len(every), "locked": 0}}
 
 
 @anvil.server.callable
@@ -196,11 +205,20 @@ def score_preview(payload):
         return C.fail("Lots of tries this hour. Sign up to keep going, or try again later.")
     payload = payload if isinstance(payload, dict) else {}
     s = Scoring.score(payload.get("metrics"))
-    return C.ok(score=_score_public(s), timeline=clean_timeline(payload.get("timeline")))
+    tl = clean_timeline(payload.get("timeline"))
+    return C.ok(score=_score_public(s), timeline=tl, moments=moments_for(C.me(), s["metrics"], tl), answers=Moments.answers(tl))
+
+
+def moments_for(me, metrics, timeline):
+    """{"list", "total", "locked"}: the best few moments for everyone, every one of them with lifetime access."""
+    every = Moments.find(metrics, timeline)
+    full = Lifetime.unlocked(me)
+    shown = every if full else Moments.pick(every)
+    return {"list": shown, "total": len(every), "locked": len(every) - len(shown)}
 
 
 def _score_public(s):
-    return {k: s[k] for k in ("confidence", "parts", "band", "tips", "strengths", "facts", "enough")}
+    return {k: s[k] for k in ("confidence", "parts", "band", "tips", "strengths", "facts", "enough", "reasons")}
 
 
 @anvil.server.callable(require_user=True)
@@ -215,14 +233,22 @@ def save_session(payload):
     m = s["metrics"]
     if (m.get("secs") or 0) < 3:
         return C.fail("That was too short to save. Speak for at least a few seconds.")
+    run = C.text(payload.get("run"), 40)
+    if run:   # sent again after a lost answer or from the copy kept on the device: never saved twice
+        for old in list(app_tables.sessions.search(tables.order_by("created", ascending=False), user=me)[:12]):
+            if isinstance(old["timeline"], dict) and old["timeline"].get("run") == run:
+                return _saved(old, me)
     talk = None
     if p["kind"] == "talk" and isinstance(payload.get("talk_id"), str):
         talk = Talks.own_talk(payload["talk_id"], me)
+    tl = clean_timeline(payload.get("timeline"))
+    if run:
+        tl["run"] = run
     before = progress_core(me)
     r = app_tables.sessions.add_row(
         user=me, talk=talk, title=p["title"], kind=p["kind"], drill=p["drill"], venue=p["venue"], crowd=p["crowd"],
         mood=p["mood"], mode=p["mode"], seconds=m.get("secs") or 0, confidence=s["confidence"], parts=s["parts"],
-        metrics=m, timeline=clean_timeline(payload.get("timeline")), nerves_before=p["nerves_before"],
+        metrics=m, timeline=tl, nerves_before=p["nerves_before"],
         nerves_after=p["nerves_after"], reflection=p["reflection"], created=C.now(), is_demo=False)
     rg = content.rung(p["ladder"]) if p["ladder"] else None
     if rg and p["venue"] == rg["venue"] and p["crowd"] >= content.venue(rg["venue"])["max"] * rg["fill"] * 0.8:
@@ -233,7 +259,19 @@ def save_session(payload):
     after = progress_core(me)
     new_badges = [b for b in content.BADGES if b["key"] in after["earned"] and b["key"] not in before["earned"]]
     return C.ok(id=r.get_id(), score=_score_public(s), xp_gained=after["xp"] - before["xp"], level=after["level"],
-                level_up=after["level"]["n"] > before["level"]["n"], new_badges=new_badges, streak=after["streak"])
+                level_up=after["level"]["n"] > before["level"]["n"], new_badges=new_badges, streak=after["streak"],
+                moments=moments_for(me, m, tl))
+
+
+def _saved(r, me):
+    """The answer save_session gave the first time, for a run that is already in the list (no XP twice)."""
+    m, p = r["metrics"] or {}, r["parts"] or {}
+    f, core = Scoring.facts(m), progress_core(me)
+    sc = {"confidence": r["confidence"], "parts": p, "band": content.band(r["confidence"]) if r["confidence"] is not None else None,
+          "tips": Scoring.tips(p, m, f), "strengths": Scoring.strengths(p), "facts": f, "enough": (m.get("speak_secs") or 0) >= 8,
+          "reasons": Scoring.reasons(p, m, f)}
+    return C.ok(id=r.get_id(), score=sc, xp_gained=0, level=core["level"], level_up=False, new_badges=[], streak=core["streak"],
+                moments=moments_for(me, m, r["timeline"]), again=True)
 
 
 def _own_session(sid, me):
@@ -261,7 +299,19 @@ def get_report(sid):
     d = session_summary(r)
     d.update(parts=p, metrics=m, timeline=r["timeline"] or {}, reflection=r["reflection"] or "",
              band=content.band(r["confidence"]) if r["confidence"] is not None else None,
-             tips=Scoring.tips(p, m, f), strengths=Scoring.strengths(p), facts=f, mood=r["mood"])
+             tips=Scoring.tips(p, m, f), strengths=Scoring.strengths(p), facts=f, mood=r["mood"],
+             reasons=Scoring.reasons(p, m, f), moments=moments_for(me, m, r["timeline"]), answers=Moments.answers(r["timeline"]))
+    d["fillers"] = prefs_of(me)["fillers_list"]
+    same = _takes(r)
+    earlier = list(reversed(same[:same.index(r)])) if r in same else []
+    d["before"] = {"confidence": earlier[0]["confidence"], "parts": earlier[0]["parts"] or {}, "when": C.iso(earlier[0]["created"]),
+                   "count": len(earlier), "id": earlier[0].get_id()} if earlier else None
+    d["takes"] = len(same)
+    return C.ok(report=d)
+
+
+def _takes(r):
+    """Every run of the same talk (or drill, or free talk), oldest first."""
     q = {"user": r["user"]}
     if r["talk"]:
         q["talk"] = r["talk"]
@@ -269,11 +319,39 @@ def get_report(sid):
         q["drill"] = r["drill"]
     else:
         q["kind"] = r["kind"]
-    same = list(app_tables.sessions.search(tables.order_by("created", ascending=True), **q))
-    earlier = list(reversed(same[:same.index(r)])) if r in same else []
-    d["before"] = {"confidence": earlier[0]["confidence"], "parts": earlier[0]["parts"] or {}, "when": C.iso(earlier[0]["created"]),
-                   "count": len(earlier)} if earlier else None
-    return C.ok(report=d)
+    return list(app_tables.sessions.search(tables.order_by("created", ascending=True), **q))
+
+
+@anvil.server.callable(require_user=True)
+def compare_takes(sid, other=None):
+    """Two runs of the same talk side by side + each skill over all its runs. Lifetime access; the list is for everyone."""
+    me = C.require_user()
+    r = _own_session(sid, me)
+    if r is None or r["user"] != me:
+        return C.fail("That report isn't available.")
+    rows = [x for x in _takes(r) if x["confidence"] is not None]
+    takes = [{"id": x.get_id(), "n": i + 1, "created": C.iso(x["created"]), "confidence": x["confidence"], "seconds": x["seconds"]}
+             for i, x in enumerate(rows)]
+    out = {"title": r["title"], "takes": takes, "locked": not Lifetime.unlocked(me), "pair": None}
+    if len(rows) < 2 or r not in rows or out["locked"]:
+        return C.ok(**out)
+    o = _own_session(other, me) if isinstance(other, str) and other else None
+    if o is None or o not in rows or o == r:
+        i = rows.index(r)
+        o = rows[i - 1] if i else rows[1]
+    a, b = sorted((o, r), key=lambda x: x["created"])
+
+    def one(x):
+        m, p = x["metrics"] or {}, x["parts"] or {}
+        f = Scoring.facts(m)
+        every = Moments.find(m, x["timeline"])
+        return dict(session_summary(x), parts=p, facts=f, timeline=x["timeline"] or {}, reasons=Scoring.reasons(p, m, f),
+                    counts={k: len([y for y in every if y["kind"] == k]) for k in ("filler", "freeze", "fast", "away", "flat", "quiet")},
+                    talk_secs=Scoring.talk_secs(m))
+    out["pair"] = [one(a), one(b)]
+    out["skills"] = [{"key": pt["key"], "label": pt["label"], "icon": pt["icon"],
+                      "line": [(x["parts"] or {}).get(pt["key"]) for x in rows][-20:]} for pt in content.PARTS]
+    return C.ok(**out)
 
 
 @anvil.server.callable(require_user=True)
@@ -496,6 +574,6 @@ def get_ladder():
 def stage_stats():
     """Totals for the landing page (everyone together, no names)."""
     DemoData.ensure_loaded()
-    rows = list(app_tables.sessions.search())
+    rows = [r for r in app_tables.sessions.search() if not r["is_demo"]]   # example runs are not real people
     return {"sessions": len(rows), "minutes": int(round(sum(r["seconds"] or 0 for r in rows) / 60.0)),
             "audience": sum(r["crowd"] or 0 for r in rows)}

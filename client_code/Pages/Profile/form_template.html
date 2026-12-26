@@ -39,16 +39,17 @@
         </div>
         <label class="ui-field"><span>Filler words to count <em>(with the transcript on)</em></span><anvil-component type="TextBox" name="fillers_box"></anvil-component></label>
         <anvil-component type="CheckBox" name="record_box" prop:text="Record my voice so I can listen back (kept on this device only)"></anvil-component>
-        <anvil-component type="CheckBox" name="transcript_box" prop:text="Transcript for filler words (sends your speech to your browser's speech service while you talk)"></anvil-component>
+        <anvil-component type="CheckBox" name="transcript_box" prop:text="Transcript with filler words marked. While you talk, your browser sends the sound to its maker's speech service (Google for Chrome, Apple for Safari). The words stay on this device."></anvil-component>
         <div><anvil-component type="Button" name="settings_button" prop:text="Save settings" prop:role='["btn", "btn-primary"]'></anvil-component></div>
       </div>
       <div class="ui-card ui-stack pf-block">
         <h3>Recordings on this device</h3>
-        <anvil-component type="Label" name="tapes_line" prop:text="Recordings of your voice stay in this browser and are never uploaded. We keep the last 12." prop:role='["fine-print"]'></anvil-component>
+        <anvil-component type="Label" name="tapes_line" prop:text="Recordings of your voice stay in this browser and are never uploaded. This browser keeps the newest 12: download the ones that matter from their report." prop:role='["fine-print"]'></anvil-component>
         <div><anvil-component type="Button" name="clear_tapes_button" prop:text="Delete all recordings" prop:role='["btn", "btn-danger", "ic-trash"]'></anvil-component></div>
       </div>
       <div class="ui-card pf-more">
         <div class="pf-links">
+          <button type="button" anvil:name="lifetime_link" anvil:on-dom:click="self.lifetime_click"><i class="ic ic-star"></i>Lifetime access</button>
           <a href="#admin" anvil:name="admin_link"><i class="ic ic-shield"></i>Admin</a>
           <button type="button" anvil:on-dom:click="self.feedback_click"><i class="ic ic-chat"></i>Submit feedback</button>
           <button type="button" data-lk-open="overview"><i class="ic ic-lock"></i>Privacy &amp; Terms, and your data</button>

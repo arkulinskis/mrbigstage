@@ -11,9 +11,10 @@ YT_HOWTO = "By6GUmr6RZ0"
 
 
 class Landing(LandingTemplate):
-    """#landing: the dark stage hero (theatre drawing from mb-charts.js MB.heroArt), live counters (stage_stats),
-    the Watch section, the eleven skills with their weights, the seven rooms, steps, features, questions. Static copy
-    lives in the template; skills and rooms come from get_content (server content.py)."""
+    """#landing: the real stage to look around in (mb-walk.js MB.FrontOfHouse; the drawing MB.heroArt stands in without
+    WebGL), the seven rooms that change it, the labelled example run (Components/TalkWalk + MomentRow), the eleven skills
+    with their weights, steps, the ladder, privacy, questions, the Watch section. Skills, rooms and the example come
+    from get_content (server content.py, content_example.py)."""
 
     def __init__(self, args=(), **properties):
         super().__init__(**properties)
@@ -22,16 +23,79 @@ class Landing(LandingTemplate):
         self.member_cta.visible = bool(me)
         self.dom_nodes["yt_cover"].addEventListener("click", self._play)
         self.dom_nodes["yt_cover_howto"].addEventListener("click", self._play_howto)
-        c = mb.content()
-        self.art.content = window.MB.heroArt()
+        c = self.c = mb.content()
+        self._stage, self._room, self._mood = None, "redcircle", "neutral"
+        self.dom_nodes["still"].innerHTML = window.MB.heroArt()
         self.parts_panel.items = c["parts"]
-        self.mix.content = window.MB.mixBar(mb.js(c["parts"]))
-        self.venues_panel.items = c["venues"]
+        self.venues_panel.add_event_handler("x-room", self._pick_room)
+        self._rooms()
+        self._moods()
+        ex = c["example"]
+        items = [dict(x, n=i + 1) for i, x in enumerate(ex["moments"]["list"])]
+        self.moments_panel.items = items
+        self.moments_panel.add_event_handler("x-play", self._play_moment)
+        self.walk.load(ex["timeline"], items, src="_/theme/example-talk.mp3", title=ex["title"])
         s = state.call_quiet("stage_stats")
-        if s:
-            self.c_sessions.text = mb.num(s["sessions"])
-            self.c_minutes.text = mb.num(s["minutes"])
-            self.c_audience.text = mb.num(s["audience"])
+        real = bool(s) and s["sessions"] >= 25   # a handful of runs says nothing: leave the numbers out
+        self.counters.visible = real
+        if real:
+            self.count_line.text = "%s rehearsals so far, %s minutes on stage." % (mb.num(s["sessions"]), mb.num(s["minutes"]))
+
+    # ---- the stage in the hero
+    @handle("", "show")
+    def form_show(self, **event_args):
+        if self._stage is None:
+            self._stage = window.MB.FrontOfHouse(self.dom_nodes["scene"], {"room": self._room, "onLook": self._looked})
+
+    @handle("", "hide")
+    def form_hide(self, **event_args):
+        if self._stage is not None:
+            self._stage.dispose()
+            self._stage = None
+
+    def _looked(self, section):
+        words = {1: "The left side is with you.", 2: "The middle is with you.", 3: "The right side is with you."}
+        self.dom_nodes["say"].textContent = words.get(section, "Nobody there. Look back at the people.")
+
+    def _rooms(self):
+        self.venues_panel.items = [dict(v, on=v["key"] == self._room) for v in self.c["venues"]]
+        v = self.c["venue_by"][self._room]
+        self.room_blurb.text = v["blurb"]
+
+    def _pick_room(self, key, **event_args):
+        self._room = key
+        self._rooms()
+        if self._stage is not None:
+            self._stage.room(key)
+        prefs = window.UI.store.get("guestPrefs", mb.js({}))
+        prefs["venue"] = key
+        window.UI.store.set("guestPrefs", prefs)   # "Speak in this room" opens the free talk there
+        self.dom_nodes["scene"].scrollIntoView(mb.js({"block": "nearest", "behavior": "auto" if window.ND.calm() else "smooth"}))
+
+    def _moods(self):
+        for k in ("warm", "neutral", "tough"):
+            self.dom_nodes["m_" + k].setAttribute("aria-pressed", "true" if k == self._mood else "false")
+
+    def mood_click(self, event):
+        self._mood = event.currentTarget.getAttribute("data-mood")
+        self._moods()
+        if self._stage is not None:
+            self._stage.mood(self._mood)
+
+    def left_click(self, event):
+        if self._stage is not None:
+            self._stage.turn(-0.5)
+
+    def right_click(self, event):
+        if self._stage is not None:
+            self._stage.turn(0.5)
+
+    def applaud_click(self, event):
+        if self._stage is not None:
+            self._stage.applaud()
+
+    def _play_moment(self, t, end, **event_args):
+        self.walk.play(t, end)
 
     def _play(self, event):
         """Swap the video's cover for YouTube's player (privacy-enhanced); nothing loads from YouTube before this click."""

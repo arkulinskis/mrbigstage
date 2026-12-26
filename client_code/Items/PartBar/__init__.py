@@ -6,7 +6,8 @@ from ... import mb
 
 class PartBar(PartBarTemplate):
     """Report: one skill's score as a bar (with the previous run's score as a tick). Click it to read what it
-    measures and what good sounds like. item = {label, icon, score, mark, what, ideal}."""
+    measures and what good sounds like. The line under it is the reason from this run.
+    item = {label, icon, score, mark, what, ideal, reason}."""
 
     def __init__(self, **properties):
         super().__init__(**properties)
@@ -22,6 +23,8 @@ class PartBar(PartBarTemplate):
         self.mark.visible = r.get("mark") is not None
         if r.get("mark") is not None:
             self.mark.style["left"] = "%s%%" % r["mark"]
+        self.reason.text = r.get("reason") or ""
+        self.reason.visible = bool(self.reason.text)
         self.why.visible = False
         self.btn_node = anvil.js.get_dom_node(self.btn)
         self.btn_node.setAttribute("aria-expanded", "false")

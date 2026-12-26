@@ -100,27 +100,127 @@
     }).join('') + '</div>';
   };
 
-  /* The recording kept on this device (MB.Tapes), with the report timeline's cursor following playback. */
-  MB.mountTape = function (box, id, tl, onDeleted) {
-    tl = tl || {};
-    return MB.Tapes.get(id).then(function (rec) {
-      if (!rec || !rec.blob) { box.innerHTML = '<span class="muted small">' + UI.icon('mic') + ' Recordings are kept in this browser only. Turn on "Record me" before a talk to play it back here (on video when you use the camera).</span>'; return false; }
-      var url = URL.createObjectURL(rec.blob);
-      var isVideo = /^video\//.test(rec.blob.type || '');   // camera-mode talks are recorded on video: watch yourself back
-      box.innerHTML = (isVideo ? '<video class="mb-tape-video" controls playsinline preload="metadata" src="' + url + '" data-aud aria-label="Your recording"></video>'
-        : '<audio controls preload="metadata" src="' + url + '" data-aud></audio>') + '<button type="button" class="ui-btn ghost sm" data-deltape>' + UI.icon('trash') + 'Delete recording</button>';
-      var au = box.querySelector('[data-aud]'), secs = (tl.vol || []).length * (tl.step || 1);
-      var root = box.closest('.rp-grid') || document;
-      au.addEventListener('timeupdate', function () {
-        var cur = root.querySelector('.mb-tl-cursor');
-        if (!cur || !secs || !isFinite(au.currentTime)) return;
-        var x = 34 + Math.min(1, au.currentTime / secs) * (1000 - 44);
-        cur.setAttribute('x1', x); cur.setAttribute('x2', x);
-      });
-      box.querySelector('[data-deltape]').onclick = function () {
-        MB.Tapes.del(id).then(function () { URL.revokeObjectURL(url); box.innerHTML = '<span class="muted small">Recording deleted.</span>'; if (onDeleted) onDeleted(); });
-      };
-      return true;
+  MB.download = function (blob, name) {
+    var ext = /mp4/.test(blob.type) ? 'mp4' : /ogg/.test(blob.type) ? 'ogg' : /png/.test(blob.type) ? 'png' : 'webm';
+    var a = document.createElement('a'), url = URL.createObjectURL(blob);
+    a.href = url; a.download = String(name || 'mrbigstage').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60) + '.' + ext;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 20000);
+  };
+
+  /* Plays a stretch of a recording. source = Blob or address; el = an <audio>/<video> to use (else a hidden one).
+     play(from, to) · toggle() · stop() · seek(t) · time() · on(fn(time, playing)). Browser recordings carry no length
+     and can't be searched until it is found once: ready does that. */
+  MB.Player = function (source, el) {
+    var url = typeof source === 'string' ? source : source ? URL.createObjectURL(source) : null, own = typeof source !== 'string' && url;
+    var a = el || new Audio(), until = null, subs = [], raf = 0, dead = false;
+    a.preload = 'auto'; if (url) a.src = url;
+    var ready = new Promise(function (res) {
+      function done() { a.removeEventListener('durationchange', find); a.currentTime = 0; res(true); }
+      function find() { if (isFinite(a.duration)) done(); }
+      a.addEventListener('error', function () { res(false); }, { once: true });
+      a.addEventListener('loadedmetadata', function () {
+        if (isFinite(a.duration)) return res(true);
+        a.addEventListener('durationchange', find); try { a.currentTime = 1e7; } catch (e) { res(true); }
+        setTimeout(function () { res(true); }, 4000);
+      }, { once: true });
+      if (a.readyState >= 1) a.dispatchEvent(new Event('loadedmetadata'));
     });
+    function tell() { subs.forEach(function (f) { f(a.currentTime, !a.paused); }); }
+    function loop() {
+      raf = 0; if (dead) return;
+      if (until != null && a.currentTime >= until) { until = null; a.pause(); }
+      tell(); if (!a.paused) raf = requestAnimationFrame(loop);
+    }
+    a.addEventListener('play', function () { if (!raf) loop(); });
+    ['pause', 'seeked', 'ended'].forEach(function (k) { a.addEventListener(k, tell); });
+    var P = {
+      el: a, ready: ready,
+      play: function (from, to) {
+        return ready.then(function (ok) {
+          if (dead || !ok) { UI.toast('This recording can\'t be played in this browser.', 'error'); return; }
+          if (from != null) a.currentTime = Math.max(0, from);
+          until = to == null ? null : to;
+          return a.play().catch(function (e) { if (e.name !== 'AbortError') UI.toast('The browser did not start the sound: ' + e.message, 'error'); });
+        });
+      },
+      toggle: function () { if (a.paused) P.play(null, null); else a.pause(); },
+      seek: function (t) { ready.then(function () { until = null; a.currentTime = Math.max(0, t); tell(); }); },
+      time: function () { return a.currentTime; }, playing: function () { return !a.paused; },
+      on: function (f) { subs.push(f); },
+      stop: function () { dead = true; try { a.pause(); } catch (e) {} if (own) { a.removeAttribute('src'); a.load(); URL.revokeObjectURL(url); } }
+    };
+    return P;
+  };
+
+  /* The picture of a run (1080 x 1350), drawn on this device. box shows it; saveCard downloads or hands it to the phone. */
+  MB.canShare = function () { try { return !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.png', { type: 'image/png' })] })); } catch (e) { return false; } };
+  MB.shareCard = function (box, d) {
+    var fonts = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('900 60px Archivo'), document.fonts.load('600 30px Inter')]).catch(function () {}) : Promise.resolve();
+    return fonts.then(function () {
+      var c = document.createElement('canvas'), W = c.width = 1080, H = c.height = 1350, x = c.getContext('2d'), D = MB.walkData(d.timeline);
+      x.fillStyle = '#0b0b0d'; x.fillRect(0, 0, W, H);
+      x.fillStyle = '#7d1713'; for (var i = 0; i < 27; i++) { x.fillStyle = i % 2 ? '#6b1411' : '#821a15'; x.fillRect(i * 40, 0, 40, 540); }
+      x.fillStyle = '#171315'; x.fillRect(0, 540, W, H);
+      x.fillStyle = '#d4241a'; x.beginPath(); x.ellipse(W / 2, 640, 440, 78, 0, 0, 7); x.fill();
+      x.textAlign = 'center'; x.fillStyle = '#ffffff'; x.font = '900 360px Archivo, Arial Black, sans-serif'; x.fillText(String(d.score), W / 2, 500);
+      x.font = '900 64px Archivo, Arial Black, sans-serif'; x.fillText(d.band || '', W / 2, 662);
+      x.fillStyle = '#f3efe8'; x.font = '900 54px Archivo, Arial Black, sans-serif';
+      MB.wrapText(x, d.title || 'I rehearsed on a big stage', W - 160).slice(0, 2).forEach(function (l, k) { x.fillText(l, W / 2, 806 + k * 62); });
+      x.fillStyle = '#c9c3ba'; x.font = '600 32px Inter, Arial, sans-serif'; x.fillText(d.room + ', ' + MB.fmtSecs(d.secs), W / 2, 936);
+      if (D.bins && D.secs > 3) D.bins.forEach(function (b) {   // the run itself: loudness, coloured by pace
+        var h = b.said < 0.35 ? 5 : 16 + Math.min(1, b.vol / 42) * 130, px = 90 + (b.x + 6.4) / 12.8 * 900;
+        x.fillStyle = b.said < 0.35 ? '#5a5550' : b.wpm > 185 ? '#ff6a4d' : b.wpm && b.wpm < 110 ? '#6ea2ff' : '#2ee59d';
+        x.fillRect(px - 900 / D.bins.length / 2, 1150 - h, Math.max(2, 900 / D.bins.length - 1), h);
+      });
+      if ((d.strengths || []).length) { x.fillStyle = '#f3efe8'; x.font = '700 32px Inter, Arial, sans-serif'; x.fillText('Strongest: ' + d.strengths.slice(0, 2).join(' and ').toLowerCase(), W / 2, 1215); }
+      x.fillStyle = '#ff6a5c'; x.font = '800 32px Inter, Arial, sans-serif'; x.fillText('mrbigstage.yourupskill.com', W / 2, 1290);
+      c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Picture of this run: Stage Confidence ' + d.score);
+      box.innerHTML = ''; box.appendChild(c); box.__name = d.title || 'my-run';
+    });
+  };
+  MB.saveCard = function (box, share) {
+    var c = box.querySelector('canvas'); if (!c) return;
+    c.toBlob(function (b) {
+      if (!b) return UI.toast('The picture could not be made in this browser.', 'error');
+      if (!share) return MB.download(b, box.__name);
+      navigator.share({ files: [new File([b], 'mrbigstage.png', { type: 'image/png' })] }).catch(function (e) { if (e.name !== 'AbortError') MB.download(b, box.__name); });
+    }, 'image/png');
+  };
+
+  /* A run that was never saved (closed tab, lost connection, or made before signing up): offer it again.
+     Draws into box, stays empty when there is nothing. onSaved(id) after a member saved it. */
+  MB.recoverBox = function (box, me, btn, onSaved) {
+    if (!box) return Promise.resolve(0);
+    var who = me ? String(me.id || me.email || 'me') : 'guest', cls = btn || 'ui-btn';
+    return MB.Drafts.waiting(who).then(function (list) {
+      if (!me) return list.filter(function (x) { return !x.shown; });
+      return MB.Drafts.waiting('guest').then(function (g) { return list.concat(g.filter(function (x) { return Date.now() - x.at < 14 * 864e5; })); });
+    }).then(function (list) {
+      var d = list[0];
+      if (!d || !box.isConnected) { box.innerHTML = ''; return 0; }
+      var mins = MB.fmtSecs(d.payload.metrics.secs), when = MB.fmtDateTime(new Date(d.at).toISOString());
+      if (!me) {   // a visitor's run needs no saving, only its report back
+        box.innerHTML = '<div class="mb-recover"><div><b>Your last run is still here</b><span>' + esc(d.title || 'A run') + ', ' + mins + ', ' + esc(when) + '. On this device only.</span></div><button type="button" class="' + cls + '" data-rec-ok>See its report</button><button type="button" class="' + cls + ' ghost" data-rec-no>Remove</button></div>';
+      } else box.innerHTML = '<div class="mb-recover"><div><b>' + (d.who === 'guest' ? 'Keep the run you did before signing in?' : 'You have a run that was not saved') + '</b><span>' + esc(d.title || 'A run') + ', ' + mins + ', ' + esc(when) + '. On this device only.</span></div><button type="button" class="' + cls + ' primary" data-rec-ok>Save it</button><button type="button" class="' + cls + ' ghost" data-rec-no>Remove</button></div>';
+      box.querySelector('[data-rec-no]').onclick = function () { MB.Drafts.drop(d.id).then(function () { MB.recoverBox(box, me, btn, onSaved); }); };
+      box.querySelector('[data-rec-ok]').onclick = function () {
+        var b = this; b.disabled = true;
+        var p = Object.assign({}, d.payload, { run: d.id });
+        if (me && d.who === 'guest' && p.talk_id) p.talk_id = null;
+        MB.Drafts.sound(d.id, d.type).then(function (blob) {
+          return UI.api(me ? 'save_session' : 'score_preview', p).then(function (res) {
+            var id = res.id || 'guest';
+            if (!me) sessionStorage.setItem('mb.guestReport', JSON.stringify({ score: res.score, timeline: res.timeline, moments: res.moments, answers: res.answers, payload: p }));
+            var tape = blob ? MB.Tapes.put(id, blob, { title: p.title, when: d.at, run: d.id }, d.words) : d.who === 'guest' && me ?
+              MB.Tapes.get('guest').then(function (r) { return r && r.meta && r.meta.run === d.id ? MB.Tapes.put(id, r.blob, r.meta, r.words) : { ok: true }; }) : Promise.resolve({ ok: true });
+            return Promise.resolve(tape).then(function (r) {
+              if (r && !r.ok) { UI.toast('Your scores are saved. The recording did not fit in this browser\'s storage.', 'error'); return; }
+              return me ? MB.Drafts.drop(d.id) : MB.Drafts.save(Object.assign(d, { shown: true, payload: p }));
+            }).then(function () { if (onSaved) onSaved(id); UI.go('report', id); });
+          });
+        }).catch(function (e) { b.disabled = false; UI.toast('Not saved yet: ' + (e && e.message || 'please try again') + ' It is still on this device.', 'error'); });
+      };
+      return list.length;
+    }).catch(function (e) { console.warn('recoverBox', e); return 0; });
   };
 })();

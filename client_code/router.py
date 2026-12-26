@@ -22,6 +22,7 @@ PAGES = {
     "progress": ("user", "Progress"),
     "stage": (None, "On stage"),       # talk ids need an account: Pages/Stage sends guests to sign in itself
     "report": (None, "Report"),        # report/guest is the guest preview (this tab only); others need an account
+    "compare": ("user", "Compare takes"),
     "profile": ("user", "Your profile"),
     "admin": ("admin", "Admin"),
 }
@@ -59,6 +60,9 @@ def _form(name):
     if name == "report":
         from .Pages.Report import Report
         return Report
+    if name == "compare":
+        from .Pages.Compare import Compare
+        return Compare
     if name == "profile":
         from .Pages.Profile import Profile
         return Profile
@@ -83,12 +87,12 @@ def home_page():
 
 def needs_account(name, args):
     """A talk on stage (#stage/<talk id>) and a saved report (#report/<id>) are private; the sample, free talks,
-    drills (#stage/drill:<key>), ladder rungs (#stage/rung:<n>; the server opens only unlocked ones) and the guest's preview report (#report/guest) are open to everyone."""
+    drills (#stage/drill:<key>), ladder rungs (#stage/rung:<n>; the server opens only unlocked ones) and the guest's preview report (#report/guest) and the example (#report/example) are open to everyone."""
     ref = args[0] if args else ""
     if name == "stage":
         return bool(ref) and ref not in ("sample", "free") and not ref.startswith("drill:") and not ref.startswith("rung:")
     if name == "report":
-        return bool(ref) and ref != "guest"
+        return bool(ref) and ref not in ("guest", "example")
     return False
 
 

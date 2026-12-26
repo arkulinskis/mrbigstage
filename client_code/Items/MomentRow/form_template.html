@@ -1,0 +1,11 @@
+<div class="momentrow-item">
+<div class="mm" anvil:name="row">
+  <button type="button" class="mm-play" anvil:name="btn" anvil:on-dom:click="self.play_click"><i class="ic ic-play"></i><anvil-component type="Label" name="when" prop:role='["inline"]'></anvil-component></button>
+  <span class="mm-n" anvil:dom-node="num" aria-hidden="true"></span>
+  <div class="mm-t">
+    <anvil-component type="Label" name="title" bind:text="self.item['title']" prop:role='["mm-h"]'></anvil-component>
+    <anvil-component type="Label" name="why" bind:text="self.item['why']" prop:role='["mm-p"]'></anvil-component>
+    <anvil-component type="Label" name="tip" bind:text="self.item['try']" prop:role='["mm-try"]'></anvil-component>
+  </div>
+</div>
+</div>

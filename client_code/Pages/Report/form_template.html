@@ -29,18 +29,32 @@
           </div>
         </div>
       </section>
-      <div class="ui-wrap">
+      <section class="rp-walk" anvil:name="walk_part">
+        <anvil-component type="MrBigStage.Components.TalkWalk" name="walk"></anvil-component>
+      </section>
+      <div class="ui-wrap rp-flow">
+        <section class="rp-moments" anvil:name="moments_part">
+          <div class="rp-mhead">
+            <h2>The seconds worth hearing again</h2>
+            <anvil-component type="Label" name="moments_note" prop:role='["fine-print"]'></anvil-component>
+          </div>
+          <div>
+            <anvil-component type="RepeatingPanel" name="moments_panel" prop:item_template="MrBigStage.Items.MomentRow"></anvil-component>
+            <anvil-component type="Button" name="more_button" prop:role='["btn", "ic-lock"]'></anvil-component>
+          </div>
+        </section>
         <div class="ui-row rp-actions">
           <a class="ui-btn primary" anvil:name="again" href="#stage/sample"><i class="ic ic-refresh"></i>Practise again</a>
-          <a class="ui-btn" anvil:name="progress_link" href="#progress"><i class="ic ic-trend"></i>All progress</a>
+          <a class="ui-btn" anvil:name="compare_link" href="#progress"><i class="ic ic-repeat"></i>Compare with an earlier take</a>
+          <a class="ui-btn ghost" anvil:name="progress_link" href="#progress"><i class="ic ic-trend"></i>All progress</a>
         </div>
-        <div class="rp-grid">
-          <section class="ui-card rp-sec rp-parts">
+        <div class="rp-two">
+          <section class="rp-parts">
             <h2>What we heard and saw</h2>
             <anvil-component type="RepeatingPanel" name="parts_panel" prop:item_template="MrBigStage.Items.PartBar" prop:role='["mb-bars"]'></anvil-component>
             <anvil-component type="Label" name="parts_note" prop:role='["fine-print", "rp-note"]'></anvil-component>
           </section>
-          <section class="ui-card rp-sec">
+          <section class="rp-side">
             <h2>Your coach says</h2>
             <anvil-component type="RepeatingPanel" name="tips_panel" prop:item_template="MrBigStage.Items.CoachTip" prop:role='["rp-tips"]'></anvil-component>
             <anvil-component type="Label" name="no_tips" prop:role='["fine-print"]'></anvil-component>
@@ -48,16 +62,11 @@
               <h3 class="rp-h3">Keep doing</h3>
               <anvil-component type="RepeatingPanel" name="strengths_panel" prop:item_template="MrBigStage.Items.Chip" prop:role='["rp-strip"]'></anvil-component>
             </div>
-          </section>
-          <section class="ui-card rp-sec rp-wide">
-            <h2>Your talk, second by second</h2>
-            <div class="mb-tlwrap" tabindex="0" aria-label="Timeline (scrolls sideways)"><anvil-component type="MrBigStage.Components.Chart" name="timeline"></anvil-component></div>
-            <anvil-component type="MrBigStage.Components.Chart" name="legend"></anvil-component>
-            <div class="rp-audio"><anvil-component type="MrBigStage.Components.Chart" name="audio"></anvil-component></div>
-          </section>
-          <section class="ui-card rp-sec">
-            <h2>The numbers</h2>
-            <anvil-component type="RepeatingPanel" name="numbers_panel" prop:item_template="MrBigStage.Items.NumberTile" prop:role='["rp-nums"]'></anvil-component>
+            <div anvil:name="answers_part">
+              <h3 class="rp-h3">Your answers</h3>
+              <anvil-component type="RepeatingPanel" name="answers_panel" prop:item_template="MrBigStage.Items.AnswerRow"></anvil-component>
+              <p class="fine-print">Thirty seconds to two minutes suits most answers (a rule of thumb). A second or two of silence before you start is fine.</p>
+            </div>
             <div anvil:name="eyes_part">
               <h3 class="rp-h3">Where you looked</h3>
               <anvil-component type="RepeatingPanel" name="eyes_panel" prop:item_template="MrBigStage.Items.EyeTile" prop:role='["rp-eyes"]'></anvil-component>
@@ -68,12 +77,28 @@
               <anvil-component type="RepeatingPanel" name="fillers_panel" prop:item_template="MrBigStage.Items.Chip" prop:role='["rp-strip"]'></anvil-component>
             </div>
           </section>
-          <section class="ui-card rp-sec" anvil:name="guest_part">
-            <h2>Save your progress</h2>
-            <p class="muted">This report lives only in this tab. With a free account every run is saved, compared with the last one and counted towards levels and badges.</p>
+        </div>
+        <section class="rp-line-part" anvil:name="line_part">
+          <h2>Second by second</h2>
+          <div class="mb-tlwrap" tabindex="0" aria-label="Timeline (scrolls sideways)"><anvil-component type="MrBigStage.Components.Chart" name="timeline"></anvil-component></div>
+          <anvil-component type="MrBigStage.Components.Chart" name="legend"></anvil-component>
+        </section>
+        <section>
+          <h2>The numbers</h2>
+          <anvil-component type="RepeatingPanel" name="numbers_panel" prop:item_template="MrBigStage.Items.NumberTile" prop:role='["rp-nums"]'></anvil-component>
+        </section>
+        <div class="rp-two rp-end">
+          <section anvil:name="guest_part">
+            <h2>Take this run with you</h2>
+            <p class="muted">Right now this report lives only on this device. Create a free account and Backstage offers to save it, with its recording, next to every run you do after it.</p>
             <a class="ui-btn primary" href="#auth/signup"><i class="ic ic-arrow"></i>Create a free account</a>
           </section>
-          <section class="ui-card rp-sec" anvil:name="notes_part">
+          <section anvil:name="example_part">
+            <h2>Now you</h2>
+            <p class="muted">Two minutes, six short cards, no account. Your voice stays on your device.</p>
+            <a class="ui-btn primary" href="#stage/sample"><i class="ic ic-mic"></i>Try the sample talk</a>
+          </section>
+          <section anvil:name="notes_part">
             <h2>Notes to self</h2>
             <anvil-component type="Label" name="nerves_line" prop:role='["rp-nv"]'></anvil-component>
             <div class="ui-stack rp-notes">
@@ -82,6 +107,18 @@
                 <anvil-component type="Button" name="save_note_button" prop:text="Save note" prop:role='["btn", "ic-check"]'></anvil-component>
                 <span class="ui-spacer"></span>
                 <anvil-component type="Button" name="delete_button" prop:text="Delete report" prop:role='["btn", "btn-ghost", "btn-danger", "btn-sm", "ic-trash"]'></anvil-component>
+              </div>
+            </div>
+          </section>
+          <section class="rp-share" anvil:name="share_part">
+            <div class="rp-card" anvil:dom-node="card_view"></div>
+            <div>
+              <h2>A picture of this run</h2>
+              <p class="muted">Made on your device. Nothing is published: you choose who gets it.</p>
+              <anvil-component type="CheckBox" name="title_check" prop:text="Show the title of the talk" prop:checked="True"></anvil-component>
+              <div class="ui-row">
+                <anvil-component type="Button" name="card_button" prop:text="Save the picture" prop:role='["btn", "ic-down"]'></anvil-component>
+                <anvil-component type="Button" name="share_button" prop:text="Share" prop:role='["btn", "ic-external"]'></anvil-component>
               </div>
             </div>
           </section>

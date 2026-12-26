@@ -129,8 +129,9 @@ assert bob["is_admin"] is False
 # ---------------------------------------------------------------------------------- demo data
 as_user(None)
 st = call("stage_stats")
-assert M["DemoData"].state() == "loaded" and st["sessions"] == 16 * len(M["DemoData"].DEMO_USERS), "demo loads on first visit"
-assert st["audience"] > 1000 and st["minutes"] > 10
+N_DEMO = 16 * len(M["DemoData"].DEMO_USERS)
+assert M["DemoData"].state() == "loaded" and len(T.sessions.search(is_demo=True)) == N_DEMO, "demo loads on first visit"
+assert st["sessions"] == 0, "example runs are never counted as real rehearsals"
 assert T.users.search(is_demo=True) and T.talks.search(is_demo=True)
 demo_rows = list(T.sessions.search(is_demo=True))
 assert all(r["confidence"] is None if r["drill"] == "breathe" else 0 <= r["confidence"] <= 100 for r in demo_rows)
@@ -147,7 +148,7 @@ assert M["DemoData"].state() == "removed", "removed demo data doesn't come back 
 as_user(admin)
 ok(call("demo_load"))
 ok(call("demo_load"))
-assert call("stage_stats")["sessions"] == 16 * len(M["DemoData"].DEMO_USERS), "reloading replaces the demo instead of doubling it"
+assert len(T.sessions.search(is_demo=True)) == N_DEMO, "reloading replaces the demo instead of doubling it"
 
 # ---------------------------------------------------------------------------------- content + scoring
 as_user(None)
@@ -296,6 +297,36 @@ assert Ss.streak_of([D(2026, 1, 1), D(2026, 1, 2)], today=D(2026, 1, 3)) == 2, "
 assert Ss.streak_of([D(2026, 1, 1)], today=D(2026, 1, 3)) == 0
 assert Ss.best_streak([D(2026, 1, 1), D(2026, 1, 2), D(2026, 1, 5)]) == 2
 
+# ---------------------------------------------------------------------------------- moments, reasons, two runs side by side
+as_user(ana)
+long_tl = {"step": 0.5, "vol": [20] * 240, "pitch": [150] * 240, "rate": [9] * 60 + [4] * 180, "gaze": [2] * 120 + [4] * 40 + [2] * 80,
+           "events": [[12, "filler", None], [13, "filler", None], [50, "pause", 4.5], [90, "pause", 1.4]]}
+run = dict(pay, talk_id=t1["id"], metrics=weak, timeline=long_tl, run="run-abc-1")
+r1 = ok(call("save_session", run))
+n_before = call("list_sessions")["total"]
+r1b = ok(call("save_session", run))
+assert r1b["id"] == r1["id"] and call("list_sessions")["total"] == n_before, "sending the same run twice saves it once"
+r2 = ok(call("save_session", dict(run, metrics=good, run="run-abc-2")))
+rp = ok(call("get_report", r1["id"]))["report"]
+assert all(rp["reasons"].get(k) for k, v in rp["parts"].items() if v is not None), "every score has a reason"
+assert rp["moments"]["list"] and all(0 <= m["t"] <= 120 and m["why"] and m["try"] for m in rp["moments"]["list"])
+cmp_ = ok(call("compare_takes", r2["id"]))
+assert not cmp_["locked"] and [x["id"] for x in cmp_["pair"]] == [r1["id"], r2["id"]] and len(cmp_["skills"]) == 11
+LT, was = M["Lifetime"], M["Lifetime"].unlocked
+LT.unlocked = lambda user=None, s=None, was_free=False: False
+cmp_ = ok(call("compare_takes", r2["id"]))
+assert cmp_["locked"] and cmp_["pair"] is None and "skills" not in cmp_, "side by side is decided on the server"
+rp = ok(call("get_report", r1["id"]))["report"]
+assert rp["moments"]["locked"] == rp["moments"]["total"] - len(rp["moments"]["list"]) and len(rp["moments"]["list"]) <= 4
+assert rp["reasons"], "reasons stay free"
+LT.unlocked = was
+as_user(bob)
+bad(call("compare_takes", r2["id"]), "someone else's runs")
+as_user(None)
+assert denied("compare_takes", r2["id"])
+as_user(ana)
+ok(call("delete_session", r1["id"])); ok(call("delete_session", r2["id"]))
+
 # ---------------------------------------------------------------------------------- settings
 as_user(None)
 assert denied("save_prefs", {}) and denied("set_goal", "fear")
@@ -328,7 +359,7 @@ if "legal_server" in M:
 
 # ---------------------------------------------------------------------------------- every callable is covered by a permission check
 # A callable that changes data without require_user / a C.require_* check is a security hole. List the public ones here.
-PUBLIC = {"log_client_error", "session_ping", "get_me", "submit_feedback", "legal_state", "legal_accept", "get_content", "get_stage", "score_preview", "stage_stats", "get_ladder"}
+PUBLIC = {"log_client_error", "session_ping", "get_me", "submit_feedback", "legal_state", "legal_accept", "get_content", "get_stage", "score_preview", "stage_stats", "get_ladder", "lifetime_status", "lifetime_confirm"}
 for name, (f, need) in sorted(anvil.server.CALLABLES.items()):
     if name in PUBLIC:
         continue

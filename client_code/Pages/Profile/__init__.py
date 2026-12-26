@@ -3,7 +3,7 @@ from anvil import *
 from ._anvil_designer import ProfileTemplate
 from anvil.js import window
 
-from ... import auth, mb, router, state
+from ... import auth, lifetime, mb, router, state
 
 
 class Profile(ProfileTemplate):
@@ -17,6 +17,7 @@ class Profile(ProfileTemplate):
         self._show_theme()
         self._speaker()
         self._tapes()
+        self.lifetime_link.visible = lifetime.gate_on()
 
     def _speaker(self):
         d, c = state.call_quiet("get_home"), mb.content()
@@ -48,7 +49,7 @@ class Profile(ProfileTemplate):
 
     def _tapes(self):
         n = window.MB.Tapes.count() or 0
-        self.tapes_line.text = "%s kept in this browser. They are never uploaded. We keep the last 12." % state.plural(int(n), "recording")
+        self.tapes_line.text = "%s kept in this browser. They are never uploaded. This browser keeps the newest 12: download the ones that matter from their report." % state.plural(int(n), "recording")
 
     @handle("clear_tapes_button", "click")
     def clear_tapes_button_click(self, **event_args):
@@ -96,6 +97,9 @@ class Profile(ProfileTemplate):
     def reset_button_click(self, **event_args):
         r = auth.reset(state.me()["email"])
         state.toast(r["message"], "ok")
+
+    def lifetime_click(self, event):
+        lifetime.offer()
 
     def feedback_click(self, event):
         state.feedback()
