@@ -33,6 +33,10 @@ class TalkWalk(TalkWalkTemplate):
             self._engine.dispose()
             self._engine = None
 
+    def stop(self):
+        if self._engine is not None:
+            self._engine.stop()
+
     def play(self, t, end):
         if self._engine is not None:
             self.dom_nodes["root"].scrollIntoView(mb.js({"block": "nearest", "behavior": "auto" if window.ND.calm() else "smooth"}))

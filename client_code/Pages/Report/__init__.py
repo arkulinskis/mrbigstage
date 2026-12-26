@@ -32,6 +32,7 @@ class Report(ReportTemplate):
         self.sid = args[0] if args else "guest"
         self.guest, self.example = self.sid == "guest", self.sid == "example"
         self.moments_panel.add_event_handler("x-play", self._play)
+        self.moments_panel.add_event_handler("x-hush", self._hush)
         self.c = mb.content()
         self.body.visible = False
         self.missing.visible = False
@@ -75,9 +76,13 @@ class Report(ReportTemplate):
     def _play(self, t, end, **event_args):
         self.walk.play(t, end)
 
+    def _hush(self, **event_args):
+        self.walk.stop()
+
     def _moments(self, d):
         mo = d.get("moments") or {}
-        items = [dict(x, n=i + 1) for i, x in enumerate(mo.get("list") or [])]
+        may_retake = None if self.example else d.get("timeline")
+        items = [dict(x, n=i + 1, timeline=may_retake) for i, x in enumerate(mo.get("list") or [])]
         self.moments_part.visible = bool(items)
         self.moments_panel.items = items
         locked = mo.get("locked") or 0
@@ -90,7 +95,7 @@ class Report(ReportTemplate):
         tl = d.get("timeline") or {}
         self.walk_part.visible = self.line_part.visible = bool(tl.get("vol"))
         if tl.get("vol"):
-            self.walk.load(tl, items, tape_id=None if self.example else d["id"], src="_/theme/example-talk.mp3" if self.example else None,
+            self.walk.load(tl, [dict(x, timeline=None) for x in items], tape_id=None if self.example else d["id"], src="_/theme/example-talk.mp3" if self.example else None,
                            title=d.get("title") or "", fillers=d.get("fillers") or self.c.get("fillers") or "")
 
     @handle("more_button", "click")

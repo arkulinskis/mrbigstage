@@ -6,6 +6,8 @@
     <anvil-component type="Label" name="title" bind:text="self.item['title']" prop:role='["mm-h"]'></anvil-component>
     <anvil-component type="Label" name="why" bind:text="self.item['why']" prop:role='["mm-p"]'></anvil-component>
     <anvil-component type="Label" name="tip" bind:text="self.item['try']" prop:role='["mm-try"]'></anvil-component>
+    <button type="button" class="mm-again" anvil:name="again" anvil:on-dom:click="self.again_click"><i class="ic ic-mic"></i>Say it again</button>
+    <div anvil:dom-node="retake"></div>
   </div>
 </div>
 </div>

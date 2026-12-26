@@ -272,6 +272,7 @@
     });
     show();
     return {
+      stop: function () { if (P) { if (P.playing()) P.toggle(); } else { simOn = false; show(); } },
       play: function (from, to) { go(Math.max(0, from), to); },
       second: function (t2) { walk.second(t2); },
       dispose: function () { dead = true; simOn = false; if (P) P.stop(); walk.dispose(); }
