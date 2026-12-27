@@ -62,7 +62,7 @@ def find(m, tl):
     if n * step < 8:
         return []
     out = []
-    at = {k: [e for e in ev if e[1] == k] for k in ("pause", "filler", "card", "uptalk", "trail", "distract", "q")}
+    at = {k: [e for e in ev if e[1] == k] for k in ("pause", "filler", "card", "trail", "distract", "q")}
     near = lambda k, a, b: any(a <= e[0] <= b for e in at[k])   # noqa: E731
 
     # silences
@@ -118,8 +118,8 @@ def find(m, tl):
                       "Under roughly 12 dB your voice starts to sink into the room noise. It can also mean you moved away from the microphone.",
                       "Say this line to somebody at the far wall.", 2 + (b - a) / 4))
 
-    # flat stretches
-    pv = sorted(p for p in pitch if p > 0)
+    # flat stretches (left out when the speaker asked for clarity and pace only: melody differs between languages)
+    pv = sorted(p for p in pitch if p > 0) if not m.get("plain") else []
     if pv:
         med, fw = pv[len(pv) // 2], max(1, int(round(10 / step)))
         flat = [False] * n
@@ -145,10 +145,8 @@ def find(m, tl):
 
     # sentence endings
     for k, part, title, why, tip in (
-            ("uptalk", "endings", "This sentence ends going up", "A statement that rises can sound like a question. If it was a question, ignore this one.",
-             "Repeat the sentence and let the last word drop."),
             ("trail", "endings", "The end of this sentence fades", "The last word is often the one that matters, and it came out much quieter than the rest.",
-             "Keep some breath for the last three words.")):
+             "Keep some breath for the last three words."),):
         for e in at[k]:
             t = _num(e[0])
             out.append(_m(t - 1.5, t + 0.3, k, part, title, why, tip, 1.6))
@@ -215,3 +213,78 @@ def answers(tl):
         out.append({"q": str(e[2] or "Question"), "t": round(t, 1), "secs": round(said[-1] - said[0] + step, 1) if said else 0,
                     "wait": round(said[0] - t, 1) if said else None})
     return out
+
+
+# what each mishap was, for the report: (what happened, seconds our own sound covered your voice)
+WRONG = {"cough": ("Somebody coughed", 0.8), "phone": ("A phone rang", 4.4), "late": ("Somebody came in late", 0), "leave": ("Somebody left", 0),
+         "feedback": ("The speakers hummed", 1.5), "projector": ("The projector went dark", 0), "mic": ("Your microphone cut out", 0),
+         "question": ("One more question, just when you were done", 0)}
+
+
+def _pace(rate, vol, step, a, b):
+    """Words a minute while speaking between a and b seconds, or None with less than 4 seconds of speech."""
+    i, j = max(0, int(a / step)), max(0, int(b / step))
+    said = sum(1 for v in vol[i:j] if v > 0) * step
+    return sum(rate[i:j]) * step * WORDS / (said / 60.0) if said >= 4 else None
+
+
+def went_on(tl):
+    """How the speaker went on after each mishap, only from what was measured:
+    [{t, kind, what, wait (seconds to the next word, None = none heard), before, after (words a minute), say}]"""
+    tl = tl if isinstance(tl, dict) else {}
+    step = _num(tl.get("step")) or 1.0
+    vol, rate = [_num(v) for v in tl.get("vol") or []], [_num(v) for v in tl.get("rate") or []]
+    ev = [e for e in tl.get("events") or [] if isinstance(e, (list, tuple)) and len(e) > 2]
+    out = []
+    for i, e in enumerate(ev):
+        if e[1] != "distract" or str(e[2]) not in WRONG:
+            continue
+        kind, t = str(e[2]), _num(e[0])
+        what, cover = WRONG[kind]
+        wait = None
+        for f in ev[i + 1:]:
+            if f[1] == "distract":
+                break
+            if f[1] == "went" and str(f[2]).startswith(kind + "|"):
+                try:
+                    wait = max(0.0, float(str(f[2]).split("|")[1]))
+                except ValueError:
+                    wait = None
+                break
+        row = {"t": round(t, 1), "kind": kind, "what": what, "wait": wait, "before": None, "after": None}
+        if kind == "question":
+            row["say"] = "It is with your answers."
+        elif not any(f[1] == "went" for f in ev):
+            continue   # a run from before this was measured
+        elif wait is None:
+            row["say"] = "No words in the 15 seconds after it, or the run ended there."
+        else:
+            a, b = _pace(rate, vol, step, t - 15, t), _pace(rate, vol, step, t + cover + wait, t + cover + wait + 15)
+            row["before"], row["after"] = (None if x is None else int(round(x)) for x in (a, b))
+            say = "You went straight on." if wait < 0.7 else "You took %s s, then went on." % _secs(wait)
+            if a and b:
+                d = b - a
+                say += " Same pace as before (about %d words a minute)." % round(b) if abs(d) < 12 else \
+                    " Then a little %s: %d words a minute, %d before." % ("faster" if d > 0 else "slower", round(b), round(a))
+            row["say"] = say
+        out.append(row)
+    return out
+
+
+def card_times(m, tl):
+    """Seconds spent on each slide or cue card: [{n, secs, inside}]. Going back adds to that card's time. [] with one card or none."""
+    m, tl = m if isinstance(m, dict) else {}, tl if isinstance(tl, dict) else {}
+    total = int(_num(m.get("cards")))
+    ev = [(_num(e[0]), int(_num(e[2]))) for e in tl.get("events") or [] if isinstance(e, (list, tuple)) and len(e) > 2 and e[1] == "card"]
+    if not ev or (total and total < 2):
+        return []
+    end = _num(m.get("talk_secs")) or _num(m.get("secs")) or len(tl.get("vol") or []) * (_num(tl.get("step")) or 1.0)
+    n = min(200, max([total] + [i for _, i in ev]) if not total else total)   # 200 = the most slides a deck may have
+    secs, at, cur = [0.0] * max(1, n), 0.0, 0
+    for t, i in ev + [(end, -1)]:
+        t = min(t, end)
+        if 0 <= cur < len(secs):
+            secs[cur] += max(0.0, t - at)
+        at, cur = t, i
+    inside = set(tl.get("inside") or [])
+    return [{"n": i + 1, "secs": round(s, 1), "inside": i in inside} for i, s in enumerate(secs)]

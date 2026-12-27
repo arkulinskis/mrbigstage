@@ -27,10 +27,14 @@ FIELDS = {
     "gaze_aud": (0, 1), "gaze_l": (0, 1), "gaze_c": (0, 1), "gaze_r": (0, 1), "gaze_down": (0, 1), "gaze_back": (0, 7200),
     "holds_pm": (0, 60), "gest_share": (0, 1), "sway": (0, 5),
     "face_share": (0, 1), "smile_share": (0, 1), "blink_pm": (0, 120), "upright_share": (0, 1), "face_touch": (0, 1000),
-    "distractions": (0, 100), "recovered": (0, 100), "cards": (0, 500), "questions": (0, 20), "answer_secs": (0, 3600), "talk_secs": (0, 7200),
+    "distractions": (0, 100), "recovered": (0, 100), "cards": (0, 500), "slides": (0, 500), "questions": (0, 20), "answer_secs": (0, 3600), "talk_secs": (0, 7200),
     "beacons": (0, 200), "beacons_hit": (0, 200),
 }
-FLAGS = {"transcript", "tracked_gaze", "tracked_hands", "tracked_face"}
+FLAGS = {"transcript", "tracked_gaze", "tracked_hands", "tracked_face", "plain"}
+# Accents: nothing here may cost points for how somebody's language sounds. Rising sentence ends are only stored, pace
+# comes from the beats in the voice (never from recognised words), recognised filler words are shown but not scored, and
+# with "plain" (Profile: clarity and pace only) the two melody and timbre parts are left out of the score altogether.
+MELODY = ("expression", "steadiness")
 WORDS_PER_SYLLABLE = 1 / 1.45  # average for English speech
 
 
@@ -72,8 +76,7 @@ def wpm(m):
     span = m.get("span_secs") or m.get("secs") or 0
     if span < 5:
         return None
-    words = m.get("words") if m.get("transcript") and m.get("words") else (m.get("syllables") or 0) * WORDS_PER_SYLLABLE
-    return words / (span / 60.0)
+    return (m.get("syllables") or 0) * WORDS_PER_SYLLABLE / (span / 60.0)
 
 
 def talk_secs(m):
@@ -107,7 +110,7 @@ def parts(m):
         P["pauses"] = None
 
     if enough:
-        fpm = ((m.get("fillers") or 0) + (m.get("word_fillers") or 0)) / mins
+        fpm = (m.get("fillers") or 0) / mins
         P["fillers"] = clamp(100 - 13 * fpm)
     else:
         P["fillers"] = None
@@ -135,8 +138,7 @@ def parts(m):
 
     ph = m.get("phrases") or 0
     if enough and ph >= 3:
-        up, tr = (m.get("uptalk") or 0) / ph, (m.get("trail") or 0) / ph
-        P["endings"] = clamp(100 - 140 * max(0.0, up - 0.08) - 110 * max(0.0, tr - 0.08))
+        P["endings"] = clamp(100 - 160 * max(0.0, (m.get("trail") or 0) / ph - 0.08))
     else:
         P["endings"] = None
 
@@ -174,6 +176,9 @@ def parts(m):
     else:
         P["timing"] = None
 
+    if m.get("plain"):
+        for k in MELODY:
+            P[k] = None
     return {k: (None if v is None else int(round(v))) for k, v in P.items()}
 
 
@@ -193,7 +198,7 @@ def facts(m):
     span = max(1.0, m.get("span_secs") or m.get("secs") or 1)
     w = wpm(m)
     f = {"wpm": None if w is None else int(round(w)),
-         "fillers_pm": round(((m.get("fillers") or 0) + (m.get("word_fillers") or 0)) / (span / 60.0), 1),
+         "fillers_pm": round((m.get("fillers") or 0) / (span / 60.0), 1),
          "pauses_pm": round((m.get("pauses") or 0) / (span / 60.0), 1),
          "speak_share": round((m.get("speak_secs") or 0) / span, 2)}
     c = m.get("centroid")
@@ -231,8 +236,6 @@ def _tip(key, m, f):
         return "Your pitch or loudness wobbled a little from moment to moment. Nerves can do that, and so can a cold or a weak microphone. Two rounds of box breathing and a hum before you start steady it."
     if key == "endings":
         ph = m.get("phrases") or 1
-        if (m.get("uptalk") or 0) >= (m.get("trail") or 0):
-            return "%d of %d sentences rose at the end, like a question. Let your pitch fall on the last word of a statement." % (int(m.get("uptalk") or 0), int(ph))
         return "%d of %d sentences faded away at the end. Keep full volume to the very last word." % (int(m.get("trail") or 0), int(ph))
     if key == "eyes":
         aud = m.get("gaze_aud") or 0
@@ -269,6 +272,9 @@ def reasons(p, m, f):
     plural = lambda n, w: "%d %s%s" % (n, w, "" if n == 1 else "s")   # noqa: E731
     pct = lambda x: "%d%%" % round((x or 0) * 100)   # noqa: E731
     for key in p:
+        if key in MELODY and m.get("plain") and p[key] is None:
+            out[key] = "Left out: you asked for feedback on clarity and pace only (Profile)."
+            continue
         if p[key] is None:
             out[key] = {"eyes": "Not measured. It needs VR, the camera, or looking around with the mouse.",
                         "presence": "Not measured. It needs VR controllers, or the camera with your shoulders in the picture.",
@@ -289,8 +295,8 @@ def reasons(p, m, f):
         elif key == "fillers":
             a, b = int(m.get("fillers") or 0), int(m.get("word_fillers") or 0)
             t = "%s in %s" % (plural(a, "hesitation sound"), "%.1f min" % mins)
-            if m.get("transcript"):
-                t += " and %s in the transcript" % plural(b, "filler word")
+            if m.get("transcript") and b:
+                t += ". The transcript also shows %s, which don't count" % plural(b, "filler word")
         elif key == "projection":
             t = "Your voice sat %d dB above the room noise and moved by %.1f dB" % (round(m.get("vol_snr") or 0), m.get("vol_var") or 0)
             if m.get("quiet_share"):
@@ -302,7 +308,7 @@ def reasons(p, m, f):
         elif key == "steadiness":
             t = "Tiny pitch wobble of %.2f semitones, and a voice that is %s clear. The microphone matters here too" % (m.get("jitter") or 0, pct(m.get("clarity")))
         elif key == "endings":
-            t = "Of %d sentences, %d ended rising and %d faded away" % (int(m.get("phrases") or 0), int(m.get("uptalk") or 0), int(m.get("trail") or 0))
+            t = "Of %d sentences, %d faded away at the end" % (int(m.get("phrases") or 0), int(m.get("trail") or 0))
         elif key == "eyes":
             t = "%s of the time facing the audience: %s left, %s centre, %s right" % (pct(m.get("gaze_aud")), pct(m.get("gaze_l")), pct(m.get("gaze_c")), pct(m.get("gaze_r")))
         elif key == "presence":

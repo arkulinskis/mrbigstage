@@ -1,9 +1,17 @@
+import anvil.js
 from anvil import *
 
 from ._anvil_designer import ProfileTemplate
 from anvil.js import window
 
 from ... import auth, lifetime, mb, router, state
+
+
+# what the browser's speech service may listen for: the same language, spoken in different places
+LANGS = [("Same as this browser", ""), ("English, Australia", "en-AU"), ("English, Canada", "en-CA"), ("English, India", "en-IN"), ("English, Ireland", "en-IE"), ("English, Kenya", "en-KE"),
+         ("English, New Zealand", "en-NZ"), ("English, Nigeria", "en-NG"), ("English, Philippines", "en-PH"), ("English, Singapore", "en-SG"), ("English, South Africa", "en-ZA"), ("English, United Kingdom", "en-GB"),
+         ("English, United States", "en-US"), ("Français, Belgique", "fr-BE"), ("Français, Canada", "fr-CA"), ("Français, France", "fr-FR"), ("Français, Suisse", "fr-CH"),
+         ("Deutsch", "de-DE"), ("Español, España", "es-ES"), ("Español, México", "es-MX"), ("Italiano", "it-IT"), ("Latviešu", "lv-LV"), ("Polski", "pl-PL"), ("Português, Brasil", "pt-BR"), ("Русский", "ru-RU"), ("Українська", "uk-UA")]
 
 
 class Profile(ProfileTemplate):
@@ -33,6 +41,11 @@ class Profile(ProfileTemplate):
                 box.selected_value = cur
         self.fillers_box.text = p.get("fillers_list") or ""
         state.set_control_attr(self.fillers_box, "maxlength", "300")
+        self.words_box.text = p.get("my_words") or ""
+        state.set_control_attr(self.words_box, "maxlength", "1500")
+        self.plain_box.checked = bool(p.get("plain"))
+        self.lang_box.items = LANGS
+        self.lang_box.selected_value = p.get("speech_lang") if p.get("speech_lang") in [k for _, k in LANGS] else ""
         self.record_box.checked = bool(p.get("record"))
         self.transcript_box.checked = bool(p.get("transcript"))
         self.transcript_box.visible = bool(window.MB.Transcript.supported)
@@ -41,7 +54,8 @@ class Profile(ProfileTemplate):
     def settings_button_click(self, **event_args):
         ok = state.call("save_prefs", {"venue": self.venue_box.selected_value, "prompter": self.prompter_box.selected_value,
                                        "coach": self.coach_box.selected_value, "fillers_list": self.fillers_box.text or "",
-                                       "record": bool(self.record_box.checked), "transcript": bool(self.transcript_box.checked)})
+                                       "record": bool(self.record_box.checked), "transcript": bool(self.transcript_box.checked),
+                                       "my_words": self.words_box.text or "", "plain": bool(self.plain_box.checked), "speech_lang": self.lang_box.selected_value or ""})
         if ok is not None and self.goal_box.selected_value:
             ok = state.call("set_goal", self.goal_box.selected_value)
         if ok is not None:
@@ -49,14 +63,18 @@ class Profile(ProfileTemplate):
 
     def _tapes(self):
         n = window.MB.Tapes.count() or 0
-        self.tapes_line.text = "%s kept in this browser. They are never uploaded. This browser keeps the newest 12: download the ones that matter from their report." % state.plural(int(n), "recording")
+        self.tapes_line.text = "%s kept in this browser. They are never uploaded. It keeps the newest 12 and the first take of each talk: download the ones that matter from their report." % state.plural(int(n), "recording")
 
     @handle("clear_tapes_button", "click")
     def clear_tapes_button_click(self, **event_args):
         if confirm("Only the recordings in this browser. Your reports stay.", title="Delete every recording?",
                    buttons=[("Cancel", False), ("Delete", True)], role="app-dialog"):
-            window.MB.Tapes.clear()
-            self.tapes_line.text = "No recordings kept in this browser."
+            try:
+                anvil.js.await_promise(window.MB.Tapes.clear())
+            except Exception:
+                state.toast("The recordings were not deleted. Close other tabs of this app and try again.", "error")
+                return
+            self._tapes()
             state.toast("Recordings deleted")
 
     def _show_me(self):

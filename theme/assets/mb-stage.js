@@ -10,14 +10,14 @@
   /* MB.mountStage(view, {args, me}) -> {ready, destroy}: Pages/Stage calls it on show and destroy() on hide. */
   MB.mountStage = function (view, ctx) {
     var ref = ctx.args[0] || 'sample';
-    var isPublic = ref === 'sample' || ref === 'free' || ref.indexOf('drill:') === 0 || ref.indexOf('rung:') === 0;
+    var isPublic = ref === 'sample' || ref === 'free' || ref === 'defence' || ref.indexOf('drill:') === 0 || ref.indexOf('rung:') === 0;
     if (!isPublic && !ctx.me) { UI.after = '#stage/' + ref; UI.go('auth'); return Promise.resolve(); }
     var TEST = window.MB_TEST || null;
 
     view.innerHTML = '<div class="st" data-st><canvas class="st-cv" data-cv></canvas>' +
       '<div class="st-top" data-hud hidden><span class="st-live"><i></i>Live</span><span class="st-title" data-ttl></span>' +
-      '<span class="st-clock" data-clock>0:00</span><button class="st-btn" data-hold>' + UI.icon('pause') + 'Pause</button><button class="st-btn red" data-end>' + UI.icon('check') + 'Finish</button></div>' +
-      '<div class="st-coach" data-coach hidden></div><div class="st-nudge" data-nudge></div><div class="st-center" data-center></div>' +
+      '<span class="st-clock" data-clock>0:00</span><button class="st-btn" data-calm hidden>' + UI.icon('shield') + '<span>Calm the room</span></button><button class="st-btn" data-hold>' + UI.icon('pause') + 'Pause</button><button class="st-btn red" data-end>' + UI.icon('check') + 'Finish</button></div>' +
+      '<div class="st-coach" data-coach hidden></div><div class="st-nudge" data-nudge></div><div class="st-trouble" data-trouble role="status"></div><div class="st-center" data-center></div>' +
       '<div class="st-cue" data-cue hidden><button class="st-btn" data-prev aria-label="Previous card">' + UI.icon('back') + '</button>' +
       '<div class="st-cuecard" data-cuecard></div><button class="st-btn" data-next aria-label="Next card">' + UI.icon('arrow') + '</button></div>' +
       '<div class="st-look" data-look hidden>Drag to look around the room · ← → cards · P to pause · E to finish</div>' +
@@ -36,6 +36,7 @@
     var held = null;   // 'pause' | 'mic' | 'audio' while a run stands still
     var draft = null, unsaved = false, bitsLost = false, player = null;   // the copy kept on this device (MB.Drafts)
     var WHO = ctx.me ? String(ctx.me.id || ctx.me.email || 'me') : 'guest';
+    var deck = null, deckBusy = null, slideNow = 0, DECK = WHO + '|' + ref, defence = null;   // your slides (mb-deck.js); the thesis panel (mb-prep.js)
     // the camera coach (mb-cam.js): video element, stream, MediaPipe tasks, the runner and the body-language analyser
     var cam = { video: null, stream: null, tasks: null, tick: null, body: null, phase: 0, t0: 0, steady: 0, err: null, hidden: false };
     function on(target, ev, fn, opt) { target.addEventListener(ev, fn, opt); listeners.push([target, ev, fn, opt]); }
@@ -45,10 +46,13 @@
     function guestPrefs() { return UI.store.get('guestPrefs', {}); }
     function savePrefs() {
       if (info && info.preset) return;   // a ladder rung's room is its own, not the speaker's favourite
-      var p = { venue: S.venue, mood: S.mood, prompter: S.prompter, coach: S.coach, fill: S.fill, distractions: S.distractions, qa: S.qa,
+      var p = { venue: S.venue, mood: kind && S.mood === 'warm' ? 'neutral' : S.mood, prompter: S.prompter, coach: S.coach, fill: S.fill, distractions: S.distractions, trouble: S.trouble, qa: S.qa,
         record: S.record, transcript: S.transcript, house_lights: S.house_lights, applause: S.applause };
       if (ctx.me) UI.apiQuiet('save_prefs', p).catch(function () {}); else UI.store.set('guestPrefs', p);
     }
+    /* a wedding toast is given to people who like you: a warm crowd, unless this speaker chose a mood */
+    var kind = false;
+    function kindRoom() { if (talk && talk.occasion === 'toast' && !info.preset && S.mood === 'neutral') { S.mood = 'warm'; kind = true; } }
     function venueInfo() { return C.venueBy[S.venue] || C.venues[0]; }
     function crowdCount() { var v = venueInfo(); return Math.max(v.min, Math.round(v.max * S.fill)); }
 
@@ -78,7 +82,79 @@
       renderer.setClearColor(0x000000, mode === 'ar' ? 0 : 1);
       venue.group.traverse(function (o) { if (mode === 'ar' && o.isMesh && !o.isInstancedMesh && o.geometry && o.geometry.type === 'BoxGeometry' && o.material.side === T.BackSide) o.visible = false; });
       look.pitch = venue.flatCam.pitch;
+      if (deck) slideOn(slideNow);
+      screenPower();
       drawMonitor(true);
+    }
+
+    /* ---------------------------------------------------------------- your slides (MB.Deck, a PDF kept on this device) */
+    function slidesOk() { return !drill && !(info && info.ladder); }
+    function ownCards() { return drill ? (drill.cards || []).slice() : deck ? MB.Deck.cards(deck, talk.cards) : (talk.cards || []).slice(); }
+    function slideOn(i) {
+      slideNow = i;
+      if (!deck) return;
+      deck.warm(i).then(function (img) { if (alive && deck && slideNow === i && img && venue) { venue.setSlideImage(img); drawThumbs(); mon.at = 0; } });
+    }
+    function screenPower() { if (venue) venue.projector(!(R && (R.blank || R.dark))); }
+    function blank() { if (!R) return; R.blank = !R.blank; screenPower(); drawMonitor(true); UI.toast(R.blank ? 'Screen blank. Everybody looks at you. B brings it back.' : 'Screen back on.'); }
+    function openDeck(quiet) {
+      if (!slidesOk() || !MB.Deck) return Promise.resolve();
+      deckBusy = 'Opening your slides…';
+      return MB.Deck.open(DECK).then(function (d) {
+        deckBusy = null;
+        if (!alive) { if (d) d.close(); return; }
+        if (deck) deck.close();
+        deck = d; slideNow = 0;
+        if (state === 'setup' || state === 'loading') { cards = ownCards(); if (deck) slideOn(0); drawSlidesBox(); setupFacts(); }
+      }, function (e) { deckBusy = null; if (alive) { drawSlidesBox(e.message); if (!quiet) UI.toast(e.message, 'error'); } });
+    }
+    function drawSlidesBox(err) {
+      var box = panel.querySelector('[data-slides]'); if (!box) return;
+      var pick = '<label class="st-btn' + (deck ? ' ghost' : '') + '">' + UI.icon(deck ? 'refresh' : 'plus') + (deck ? 'Another PDF' : 'Add slides (PDF)') + '<input type="file" accept="application/pdf,.pdf" data-deckfile class="st-file"></label>';
+      box.innerHTML = (err ? '<div class="st-error">' + esc(err) + '</div>' : '') + (deckBusy ? '<p class="st-hint" role="status">' + esc(deckBusy) + '</p>' : deck ?
+        '<div class="st-deck"><canvas data-dthumb width="320" height="180" role="img" aria-label="First slide"></canvas><div><b>' + esc(deck.name) + '</b><span>' + UI.plural(deck.pages, 'slide') + ', kept in this browser only</span><div class="st-deckb">' +
+        '<button class="st-btn" data-lookback>' + UI.icon('eye') + 'See it on the stage</button><button class="st-btn" data-decknotes>' + UI.icon('edit') + 'Notes for each slide</button>' + pick + '<button class="st-btn ghost" data-deckdel>' + UI.icon('trash') + 'Remove</button></div></div></div><div data-notesbox></div>' :
+        pick + '<p class="st-hint">PowerPoint, Keynote or Google Slides: export or download as PDF there, then pick that PDF here. It stays in this browser and is never sent to us. A clicker works, and so do the arrow keys.</p>');
+      if (deck) deck.page(0).then(function (img) { var c = box.querySelector('[data-dthumb]'); if (img && c) thumb(c, img); });
+    }
+    function thumb(c, img) {
+      var x = c.getContext('2d'), k = Math.min(c.width / img.width, c.height / img.height), w = img.width * k, h = img.height * k;
+      x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h);
+    }
+    function drawThumbs() {
+      var a = $('[data-pnow]'), b = $('[data-pnext]'), i = slideNow; if (!deck || !a) return;
+      deck.page(i).then(function (img) { if (img && a.isConnected && slideNow === i) thumb(a, img); });
+      if (b) deck.page(i + 1).then(function (img) { if (img && b.isConnected && slideNow === i) thumb(b, img); });
+    }
+    function addDeck(file) {
+      if (!file) return;
+      deckBusy = 'Reading ' + file.name + '…'; drawSlidesBox();
+      MB.Deck.add(DECK, file).then(function (r) {
+        if (r.cut) UI.toast('That PDF has ' + r.cut + ' pages. The first ' + r.pages + ' are used.', 'error');
+        return openDeck();
+      }).catch(function (e) { deckBusy = null; if (alive) drawSlidesBox(e.message); });
+    }
+    function notesBox() {
+      var box = panel.querySelector('[data-notesbox]'); if (!box || !deck) return;
+      if (box.firstChild) { box.innerHTML = ''; return; }
+      box.innerHTML = '<div class="st-notes">' + cards.map(function (c, i) { return '<label><canvas width="192" height="108" data-nt="' + i + '" aria-hidden="true"></canvas><span class="st-sr">Notes for slide ' + (i + 1) + '</span><textarea data-note="' + i + '" maxlength="1500" placeholder="Slide ' + (i + 1) + ': what you will say">' + esc(c.text) + '</textarea></label>'; }).join('') + '</div><p class="st-hint">Only you see these, on the cue card and the monitor. Saved in this browser as you type.</p>';
+      var list = Array.prototype.slice.call(box.querySelectorAll('[data-nt]')), d = deck;
+      (function next() { var c = list.shift(); if (!c || !alive || deck !== d || !c.isConnected) return; d.page(+c.getAttribute('data-nt')).then(function (img) { if (img) thumb(c, img); setTimeout(next, 0); }); })();
+    }
+    var noteT = null;
+    function saveNotes() {
+      clearTimeout(noteT);
+      var ts = panel.querySelectorAll('[data-note]'); if (!ts.length || !deck) return;
+      var out = Array.prototype.map.call(ts, function (t) { return t.value; });
+      deck.notes = out; cards = ownCards(); scrollWords = null;
+      MB.Deck.notes(DECK, out).catch(function (e) { UI.toast('Your slide notes were not saved: ' + (e && e.message || 'this browser said no'), 'error'); });
+    }
+    function setupFacts() { var p = panel.querySelector('[data-facts]'); if (p) p.innerHTML = factsHtml(); }
+    function factsHtml() {
+      var prev = info.previous, n = cards.length;
+      return esc(drill ? drill.blurb : defence ? UI.plural(defence.questions.length, 'question') + ' from three examiners' + (talk.target_min ? ', after a talk of ' + talk.target_min + ' min' : ', straight away') + '.' : n ? UI.plural(n, deck ? 'slide' : 'card') + (talk.target_min ? ' · aim for ' + talk.target_min + ' min' : '') : 'No cards: just you, the room and the clock.') +
+        (info.ladder ? ' ' + esc(info.ladder.why) : '') +
+        (prev ? ' · Last time <b>' + (prev.last == null ? '–' : prev.last) + '</b>, best <b>' + (prev.best == null ? '–' : prev.best) + '</b>.' : '');
     }
     function resize() {
       if (!renderer || renderer.xr.isPresenting) return;
@@ -102,10 +178,14 @@
       var t = nowMs / 1000;
       if (mode === 'flat' || !renderer.xr.isPresenting) {
         if (state === 'setup' || state === 'mic' || state === 'loading') look.yaw = Math.sin(t * 0.12) * 0.32;
+        var back = venue && (look.back || (look.preview && state === 'setup')) ? venue.screenAt : null;   // turned round to the screen (V, or "See it on the stage")
+        look.turn = Math.max(0, Math.min(1, (look.turn || 0) + (back ? dt : -dt) / (ND.calm() ? 0.01 : 0.45)));
+        if (back) look.to = back;
+        var ez = look.turn * look.turn * (3 - 2 * look.turn);
         if (cam.tick && !held && (state === 'camcheck' || (mode === 'cam' && /^(intro|talk|qa|between|outro)$/.test(state)))) camFrame(nowMs);
         camera.position.set(0, venue ? venue.flatCam.y : 1.66, 0);
         camera.rotation.set(0, 0, 0, 'YXZ'); camera.rotation.order = 'YXZ';
-        camera.rotation.y = -look.yaw; camera.rotation.x = look.pitch;
+        camera.rotation.y = -(look.yaw + (ez && look.to ? (look.to.yaw - look.yaw) * ez : 0)); camera.rotation.x = look.pitch + (ez && look.to ? (look.to.pitch - look.pitch) * ez : 0);
       }
       if (session) { waitForHead(); xrInput(dt); }
       if (held) { /* the run stands still */ }
@@ -133,7 +213,6 @@
       state = 'setup';
       $('[data-hud]').hidden = true; $('[data-cue]').hidden = true; $('[data-coach]').hidden = true; $('[data-look]').hidden = true;
       var title = drill ? drill.name : talk.title;
-      var cardsN = cards.length;
       var sr = MB.Transcript.supported;
       var venueBtns = C.venues.map(function (v) {
         return '<button class="st-venue' + (v.key === S.venue ? ' on' : '') + '" data-venue="' + v.key + '"><span class="sw">' + v.colors.map(function (c) { return '<i style="background:' + c + '"></i>'; }).join('') + '</span>' +
@@ -141,37 +220,38 @@
       }).join('');
       var seg = function (name, list, cur) { return '<div class="st-seg" data-seg="' + name + '">' + list.map(function (o) { return '<button data-v="' + o.key + '" class="' + (o.key === cur ? 'on' : '') + '" title="' + esc(o.blurb || '') + '">' + esc(o.name) + '</button>'; }).join('') + '</div>'; };
       var v = venueInfo(), cur = function (list, k) { return (list.filter(function (o) { return o.key === k; })[0] || {}).blurb || ''; };
-      var prev = info.previous;
       panel.hidden = false;
-      panel.innerHTML = '<div class="st-card" data-setup><div class="st-tag"><i></i>' + (drill ? 'Drill' : info.ladder ? 'Stage-fright ladder · rung ' + info.ladder.n + ' of ' + C.ladder.length : ref === 'sample' ? 'Sample talk' : ref === 'free' ? 'Free talk' : 'Your talk') + '</div>' +
+      if (S.trouble !== 'off' && !S.distractions.length) S.distractions = C.distractions.map(function (d) { return d.key; });
+      panel.innerHTML = '<div class="st-card" data-setup><div class="st-tag"><i></i>' + (drill ? 'Drill' : info.ladder ? 'Stage-fright ladder · rung ' + info.ladder.n + ' of ' + C.ladder.length : ref === 'sample' ? 'Sample talk' : ref === 'free' ? 'Free talk' : defence ? 'Defence panel' : 'Your talk') + '</div>' +
         '<div data-recover></div>' +
         '<h1>' + esc(title) + '</h1>' +
-        '<p>' + esc(drill ? drill.blurb : cardsN ? UI.plural(cardsN, 'card') + (talk.target_min ? ' · aim for ' + talk.target_min + ' min' : '') : 'No cards: just you, the room and the clock.') +
-        (info.ladder ? ' ' + esc(info.ladder.why) : '') +
-        (prev ? ' · Last time <b>' + (prev.last == null ? '–' : prev.last) + '</b>, best <b>' + (prev.best == null ? '–' : prev.best) + '</b>.' : '') + '</p>' +
+        '<p data-facts>' + factsHtml() + '</p>' +
         (drill && drill.breathing ? '' :
         (info.ladder ? '<p class="st-hint st-ladder-hint">This rung’s room, crowd and mood are set for you. Keep the room and at least most of the crowd for the run to count as a climb.</p>' : '') +
         '<h3>The room</h3><div class="st-venues">' + venueBtns + '</div><p class="st-hint" data-vblurb>' + esc(v.blurb) + '</p>' +
         '<div class="st-grid2"><div><h3>Crowd size: <span data-crowdn>' + MB.num(crowdCount()) + '</span></h3><input class="st-range" type="range" min="0.2" max="1" step="0.05" value="' + S.fill + '" data-fill aria-label="Crowd size"></div>' +
         '<div><h3>The crowd is</h3>' + seg('mood', C.moods, S.mood) + '<p class="st-hint" data-hint-mood>' + esc(cur(C.moods, S.mood)) + '</p></div></div>' +
+        (slidesOk() ? '<h3>Your slides</h3><div data-slides></div>' : '') +
         '<div class="st-grid2"><div><h3>Your notes</h3>' + seg('prompter', C.prompters, S.prompter) + '<p class="st-hint" data-hint-prompter>' + esc(cur(C.prompters, S.prompter)) + '</p></div>' +
         '<div><h3>Live coach</h3>' + seg('coach', C.coach, S.coach) + '<p class="st-hint" data-hint-coach>' + esc(cur(C.coach, S.coach)) + '</p></div></div>' +
-        '<h3>Extras</h3><div class="st-grid2">' +
-        '<div>' + C.distractions.map(function (d) { return '<label class="st-check"><input type="checkbox" data-dis="' + d.key + '"' + (S.distractions.indexOf(d.key) >= 0 ? ' checked' : '') + '>' + esc(d.name) + '</label>'; }).join('') + '</div>' +
-        '<div><label class="st-check"><input type="checkbox" data-opt="qa"' + (S.qa || (drill && drill.qa) ? ' checked' : '') + (drill && drill.qa ? ' disabled' : '') + '>Questions from the audience at the end' + (myQuestions().length ? ' <b>(your ' + UI.plural(myQuestions().length, 'question') + ' first)</b>' : '') + '</label>' +
+        '<h3>Things go wrong</h3>' + seg('trouble', C.troubles, S.trouble) + '<p class="st-hint" data-hint-trouble>' + esc(cur(C.troubles, S.trouble)) + '</p>' +
+        '<div class="st-dis" data-dislist' + (S.trouble === 'off' ? ' hidden' : '') + '>' + C.distractions.map(function (d) { return '<label class="st-check"><input type="checkbox" data-dis="' + d.key + '"' + (S.distractions.indexOf(d.key) >= 0 ? ' checked' : '') + '>' + esc(d.name) + '</label>'; }).join('') + '</div>' +
+        '<h3>Extras</h3><div class="st-extras">' +
+        '<div><label class="st-check"><input type="checkbox" data-opt="qa"' + (S.qa || defence || (drill && drill.qa) ? ' checked' : '') + (defence || drill && drill.qa ? ' disabled' : '') + '>Questions from the audience at the end' + (myQuestions().length ? ' <b>(your ' + UI.plural(myQuestions().length, 'question') + ' first)</b>' : '') + '</label>' +
         '<label class="st-check"><input type="checkbox" data-opt="applause"' + (S.applause ? ' checked' : '') + '>Applause when you walk on and off</label>' +
         '<label class="st-check"><input type="checkbox" data-opt="house_lights"' + (S.house_lights ? ' checked' : '') + '>House lights up (see faces better)</label>' +
         '<label class="st-check"><input type="checkbox" data-opt="record"' + (S.record ? ' checked' : '') + '>Record me to play back: voice, plus video with the camera (stays on this device)</label>' +
         (window.ArkMusic ? '<label class="st-check"><input type="checkbox" data-housemusic' + (UI.store.get('house_music', true) ? ' checked' : '') + '>House music while I set up (stops before the mic check)</label>' : '') +
-        (sr ? '<label class="st-check"><input type="checkbox" data-opt="transcript"' + (S.transcript ? ' checked' : '') + '>Transcript with your filler words marked. While you talk, your browser sends the sound to its own maker\'s speech service (Google for Chrome, Apple for Safari). We never get the words: they stay on this device.</label>' : '') +
+        (sr ? '<label class="st-check"><input type="checkbox" data-opt="transcript"' + (S.transcript ? ' checked' : '') + '>Transcript with your filler words marked. While you talk, your browser sends the sound to its own maker\'s speech service (Google for Chrome, Apple for Safari). We never get the words: they stay on this device. Left off, nothing goes to them, and hesitation sounds are still counted here.</label>' : '') +
         '</div></div>') +
         '<div class="st-actions"><button class="st-btn ghost" data-leave>' + UI.icon('back') + 'Leave</button>' +
         '<button class="st-btn red big" data-tomic>' + (drill && drill.breathing ? 'Begin' : 'Next: mic check') + ' ' + UI.icon('arrow') + '</button></div></div>';
       MB.recoverBox(panel.querySelector('[data-recover]'), ctx.me, 'st-btn');
+      drawSlidesBox();
     }
     function refreshHints() {
-      ['mood', 'prompter', 'coach'].forEach(function (k) {
-        var list = k === 'mood' ? C.moods : k === 'prompter' ? C.prompters : C.coach, el = panel.querySelector('[data-hint-' + k + ']');
+      ['mood', 'prompter', 'coach', 'trouble'].forEach(function (k) {
+        var list = k === 'mood' ? C.moods : k === 'trouble' ? C.troubles : k === 'prompter' ? C.prompters : C.coach, el = panel.querySelector('[data-hint-' + k + ']');
         if (el) el.textContent = (list.filter(function (o) { return o.key === S[k]; })[0] || {}).blurb || '';
       });
     }
@@ -333,6 +413,7 @@
         '<div class="st-step" data-c2><b>2</b>Sit back or stand so your head, shoulders and hands fit in the picture.</div>' +
         '<div class="st-step" data-c3><b>3</b>Look straight into the camera for two seconds.</div></div>' +
         '<p class="st-hint" data-camnote>Asking for the camera…</p>' +
+        '<p class="st-flip" data-camflip hidden><span>Turn to your left. Does the room\'s left side come into view?</span><button class="st-btn" data-flipok>Yes</button><button class="st-btn" data-flipno>No, turn it round</button></p>' +
         '<p class="st-hint">The camera is the audience\'s eyes: look into it to look at them. Turn your head to look at the left or right of the room, glance down for your notes.</p></div></div>' +
         '<div class="st-actions"><button class="st-btn ghost" data-backmic>' + UI.icon('back') + 'Back</button>' +
         '<button class="st-btn" data-go-flat>Start without camera</button>' +
@@ -387,7 +468,7 @@
       // the head drives the room: about 20 degrees of head turn sweeps a whole section
       if (state === 'talk' || state === 'qa' || state === 'intro' || state === 'between') {
         if (L.face) {
-          look.yaw = Math.max(-2.2, Math.min(2.2, -2.4 * L.yaw));
+          look.yaw = Math.max(-2.2, Math.min(2.2, camTurn() * L.yaw));
           look.pitch = Math.max(-1.1, Math.min(0.6, (venue ? venue.flatCam.pitch : 0) - 1.6 * L.pitch));
           if (L.down) look.pitch = Math.min(look.pitch, -0.8);
         }
@@ -414,13 +495,16 @@
           cam.phase = 4; el('[data-c3]').className = 'st-step ok';
           note.textContent = 'Ready. Now turn your head a little: the room turns with you.' + (L.pose ? '' : ' (Shoulders not in the picture: gestures and posture won\'t be scored.)');
           var go = el('[data-camgo]'); if (go) go.disabled = false;
+          var fl = el('[data-camflip]'); if (fl) fl.hidden = false;
         }
         return;
       }
       // phase 4: a live preview of the head steering the room
-      look.yaw = Math.max(-2.2, Math.min(2.2, -2.4 * L.yaw));
+      look.yaw = Math.max(-2.2, Math.min(2.2, camTurn() * L.yaw));
       look.pitch = Math.max(-1.1, Math.min(0.6, (venue ? venue.flatCam.pitch : 0) - 1.6 * L.pitch));
     }
+    /* cameras and mirror settings differ: the person can turn the direction round once, and this device remembers it */
+    function camTurn() { return UI.store.get('cam_flip', false) ? 2.4 : -2.4; }
     function selfView(on) {
       var box = $('[data-self]');
       if (!box) return;
@@ -467,7 +551,7 @@
       state = 'intro';
       panel.hidden = true;
       audio.init();
-      $('[data-look]').hidden = !onScreen(); $('[data-look]').textContent = mode === 'cam' ? 'Turn your head to look around the room · ← → cards · P to pause · E to finish' : 'Drag to look around the room · ← → cards · P to pause · E to finish';
+      $('[data-look]').hidden = !onScreen(); $('[data-look]').textContent = mode === 'cam' ? 'Turn your head to look around the room · ' + keysHelp() : 'Drag to look around the room · ' + keysHelp();
       var center = $('[data-center]');
       venue.crowd.state = 'intro';
       if (S.applause) { audio.applause(0.55, 3.2); venue.crowd.applaud(0.6, false); voice && (voice.muted = true); }
@@ -480,14 +564,15 @@
         setTimeout(function () { if (alive && state === 'intro') startTalk(); }, TEST ? 200 : 1300);
       }, TEST ? 300 : (S.applause ? 3600 : 1800));
     }
+    function keysHelp() { return '← → ' + (deck ? 'slides · B blank · V see the screen' : 'cards') + (S.trouble !== 'off' ? ' · C calm the room' : '') + ' · P pause · E finish'; }
     function startTalk() {
-      state = 'talk';
+      state = 'talk'; look.preview = false;
       if (voice) { voice.muted = false; voice.reset(); }
       if (mode === 'cam' && cam.body) cam.body.reset();
       var impromptu = drill && drill.impromptu;
       R = { t: 0, card: 0, gaze: [], gazeNow: 0, gazeCount: [0, 0, 0, 0, 0, 0], gazeSamples: 0, lastGazeAt: 0, hold: { dir: null, since: 0, counted: false }, holds: 0,
         hands: { active: 0, samples: 0 }, sway: { last: null, dist: 0, secs: 0 }, q: 0.65, qs: [], fillerTimes: [], nudgeAt: {}, coachAt: 0, scroll: 0,
-        distractNext: 20 + Math.random() * 25, distractions: 0, recovered: 0, pendingRecover: [], target: 0, topic: null, beacon: null, beacons: 0, beaconsHit: 0,
+        distractions: 0, recovered: 0, wrong: null, blank: false, dark: false, target: 0, topic: null, beacon: null, beacons: 0, beaconsHit: 0,
         qa: null, questions: 0, answerSecs: 0, talkEnd: null, draftAt: 0, chimed: false, endHold: 0, backSecs: 0 };
       if (impromptu) {
         R.topic = C.topics[Math.floor(Math.random() * C.topics.length)];
@@ -497,6 +582,11 @@
       var d = draft = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), who: WHO, title: drill ? drill.name : talk.title, payload: null, done: false };
       R.target = drill ? drill.minutes * 60 : (talk.target_min || 0) * 60;
       if (drill && drill.qa) { cards = []; }
+      R.wrong = { on: S.trouble !== 'off' && S.distractions.length > 0, next: firstWrong(), n: 0, ev: null, wait: null, last: '' };
+      audio.setSoft(S.trouble === 'mild');
+      $('[data-calm]').hidden = !R.wrong.on || !onScreen();
+      if (deck) slideOn(0);
+      screenPower();
       if (S.record && stream && window.MediaRecorder) {
         try {
           chunks = [];
@@ -509,16 +599,16 @@
           recorder.start(2000);
         } catch (e) { recorder = null; UI.toast('This run is not being recorded: ' + (e && e.message || 'the browser said no') + '. The coaching still works.', 'error'); }
       }
-      if (S.transcript && MB.Transcript.supported) transcript = MB.Transcript.start(S.fillers_list || '', function () { return voice ? voice.now() : R ? R.t : 0; });
+      if (S.transcript && MB.Transcript.supported) transcript = MB.Transcript.start(S.fillers_list || '', function () { return voice ? voice.now() : R ? R.t : 0; }, { own: S.my_words || '', lang: S.speech_lang || '' });
       $('[data-center]').innerHTML = '';
       $('[data-hud]').hidden = !onScreen(); $('[data-ttl]').textContent = drill ? drill.name : talk.title;
       $('[data-coach]').hidden = !onScreen() || (S.coach === 'off' && !(drill && drill.live));
       selfView(mode === 'cam');
-      $('[data-cue]').hidden = !onScreen() || S.prompter === 'none' || (!cards.length && !impromptu);
+      $('[data-cue]').hidden = !onScreen() || (S.prompter === 'none' && !deck) || (!cards.length && !impromptu);
       if (drill && drill.beacons) nextBeacon();
       showCard(0, true);
       audio.chime(false);
-      if (drill && drill.qa) startQA();
+      if ((drill && drill.qa) || (defence && !talk.target_min)) startQA();
     }
 
     /* camera mode records you on video (voice + picture), kept in this browser like the voice recordings */
@@ -537,17 +627,23 @@
       i = Math.max(0, Math.min(n, i));   // n = the "finish" card
       if (i === R.card && !first) return;
       var dir = i > R.card ? 'slide-l' : 'slide-r';
-      R.card = i;
+      R.card = i; R.cardAt = R.t;
       if (!first && voice) voice.mark('card', i);
       var c = cards[i];
-      if (c && c.slide) venue.setSlide(c.slide);
+      if (deck) { if (c) slideOn(c.page); }
+      else if (c && c.slide) venue.setSlide(c.slide);
       else if (first) venue.setSlide(drill ? drill.name : talk.title, ctx.me ? ctx.me.name : '');
       if (R.topic && first) venue.setSlide(R.topic);
       // the cue card on this screen
       var box = $('[data-cuecard]');
       if (box) {
-        box.className = 'st-cuecard' + (S.prompter === 'scroll' ? ' scroll' : '') + (first ? '' : ' ' + dir);
+        box.className = 'st-cuecard' + (deck ? ' pv' : '') + (S.prompter === 'scroll' ? ' scroll' : '') + (first ? '' : ' ' + dir);
         if (S.prompter === 'scroll') drawScrollCue();
+        else if (deck && i < n) {   // the presenter's side: this slide, the next one, your notes
+          box.innerHTML = '<div class="n"><span><i></i>Slide ' + (i + 1) + ' of ' + n + '</span><span>' + (i + 1 < n ? 'Next' : 'Last slide') + '</span></div><div class="st-pv"><canvas data-pnow width="384" height="216" role="img" aria-label="Slide ' + (i + 1) + ', on the screen now"></canvas><div class="tx">' + (S.prompter === 'none' ? '<span class="st-off">Notes are off</span>' : cueHtml(cardText(c)) || '<span class="st-off">No notes for this slide</span>') + '</div>' +
+            (i + 1 < n ? '<canvas data-pnext width="256" height="144" role="img" aria-label="The next slide"></canvas>' : '') + '</div>';
+          drawThumbs();
+        }
         else box.innerHTML = i < n
           ? '<div class="n"><span><i></i>Card ' + (i + 1) + ' of ' + n + '</span><span>' + (drill ? esc(drill.name) : '') + '</span></div><div class="tx">' + cueHtml(cardText(c)) + '</div>' +
             (cards[i + 1] ? '<div class="next">Next › ' + esc(cardText(cards[i + 1]).slice(0, 90)) + '</div>' : '<div class="next">Next › finish</div>')
@@ -591,7 +687,9 @@
       c.textAlign = 'left';
       c.fillStyle = '#e62b1e'; c.beginPath(); c.arc(50, 64, 14, 0, 7); c.fill();
       c.font = '800 26px Inter, Arial, sans-serif'; c.fillStyle = '#a8a199';
-      var label = state === 'qa' ? 'QUESTION ' + (R.qa.i + 1) + ' OF ' + R.qa.list.length : !R ? (S.venue === 'redcircle' ? 'STAND ON THE RED CIRCLE' : 'READY WHEN YOU ARE') : S.prompter === 'none' ? 'NO NOTES' : cards.length ? (R.card < cards.length ? 'CARD ' + (R.card + 1) + ' / ' + cards.length : 'FINISH') : (drill ? drill.name.toUpperCase() : 'FREE TALK');
+      var label = state === 'qa' ? 'QUESTION ' + (R.qa.i + 1) + ' OF ' + R.qa.list.length : !R ? (S.venue === 'redcircle' ? 'STAND ON THE RED CIRCLE' : 'READY WHEN YOU ARE') : S.prompter === 'none' && !deck ? 'NO NOTES' : cards.length ? (R.card < cards.length ? (deck ? 'SLIDE ' : 'CARD ') + (R.card + 1) + ' / ' + cards.length : 'FINISH') : (drill ? drill.name.toUpperCase() : 'FREE TALK');
+      var bad = R && R.wrong && R.wrong.say;   // what just went wrong, for people who can't hear it
+      if (bad) { c.fillStyle = '#ffb547'; label = bad; }
       c.fillText(label, 80, 50);
       var text = '';
       if (state === 'qa') text = R.qa.list[R.qa.i];
@@ -603,11 +701,18 @@
       } else if (!R) text = drill ? drill.blurb : talk.title;
       if (R && R.topic && state === 'talk') text = 'Topic: ' + R.topic;
       if (R && R.beacon != null && state === 'talk') text = (text ? text + '  ' : '') + '👁 Find the glowing person.';
+      var pic = deck && R && state === 'talk' && deck.ready(slideNow), top = 140;
+      if (pic) {   // the slide on the screen behind you, small, so you never need to turn round
+        var ph = text ? 190 : 330, pw = ph * pic.width / pic.height; c.fillStyle = '#000'; c.fillRect(38, 118, pw + 4, ph + 4); c.imageSmoothingQuality = 'high'; c.drawImage(pic, 40, 120, pw, ph);
+        var nx = deck.ready(slideNow + 1); if (nx) { var nh = ph * 0.6, nw = nh * nx.width / nx.height; c.globalAlpha = 0.75; c.drawImage(nx, 60 + pw, 120, nw, nh); c.globalAlpha = 1; c.fillStyle = '#a8a199'; c.font = '700 22px Inter, Arial, sans-serif'; c.fillText('next', 60 + pw, 128 + nh); }
+        if (R.blank || R.dark) { c.fillStyle = '#ffb547'; c.font = '800 24px Inter, Arial, sans-serif'; c.fillText('SCREEN IS DARK', 60 + pw, 162 + ph * 0.6); }
+        top = 128 + ph;
+      }
       c.fillStyle = '#f3efe8';
-      var size = 50; c.font = '700 ' + size + 'px Inter, Arial, sans-serif';
+      var size = pic ? 38 : 50; c.font = '700 ' + size + 'px Inter, Arial, sans-serif';
       var lines = MB.wrapText(c, text, w - 80);
-      while (lines.length > 6 && size > 30) { size -= 4; c.font = '700 ' + size + 'px Inter, Arial, sans-serif'; lines = MB.wrapText(c, text, w - 80); }
-      lines.slice(0, 7).forEach(function (l, i) { c.fillText(l, 40, 140 + i * size * 1.18); });
+      while (lines.length > (pic ? 3 : 6) && size > (pic ? 28 : 30)) { size -= 4; c.font = '700 ' + size + 'px Inter, Arial, sans-serif'; lines = MB.wrapText(c, text, w - 80); }
+      lines.slice(0, pic ? 4 : 7).forEach(function (l, i) { c.fillText(l, 40, top + i * size * 1.18); });
       // coach lights
       if (R && state === 'talk' && (S.coach !== 'off' || (drill && drill.live))) {
         var L = R.lights || {}, items = [['PACE', L.pace], ['VOLUME', L.vol], ['UM', L.fill], ['EYES', L.eyes]];
@@ -631,7 +736,7 @@
       c.textBaseline = 'top'; c.textAlign = 'left';
       c.font = '800 24px Inter, Arial, sans-serif'; c.fillStyle = '#9b958d';
       var n = cards.length, i = R ? R.card : 0;
-      c.fillText(state === 'qa' ? 'QUESTION' : i < n ? 'CARD ' + (i + 1) + ' / ' + n : 'FINISH', 30, 30);
+      c.fillText(state === 'qa' ? 'QUESTION' : i < n ? (deck ? 'SLIDE ' : 'CARD ') + (i + 1) + ' / ' + n : 'FINISH', 30, 30);
       c.textAlign = 'right'; c.fillText('A / X next · B / Y back', w - 30, 30); c.textAlign = 'left';
       var text = state === 'qa' ? R.qa.list[R.qa.i] : i < n ? cardText(cards[i]) : 'Land it. Pause. Smile. Press A to finish.';
       c.fillStyle = '#121212';
@@ -669,12 +774,8 @@
       }
       // live quality (feeds the crowd) + coach, twice a second
       if (t - R.coachAt >= 0.5) { R.coachAt = t; coach(live, t); }
-      // distractions
-      if (S.distractions.length && t >= R.distractNext && state === 'talk') distract(t);
-      R.pendingRecover = R.pendingRecover.filter(function (p) {
-        if (t >= p.check) { if (voice && voice.live.silence < 3) R.recovered++; return false; }
-        return true;
-      });
+      tickWrong(t, live, dt);
+      if (cards[R.card] && cards[R.card].inside && state === 'talk') { if (R.insideAt == null || R.insideCard !== R.card) { R.insideAt = t; R.insideCard = R.card; } else if (t - R.insideAt > 20 && S.coach !== 'off') nudge('Inside joke: bring the others back in', false, 'inside' + R.card); }
       if (t - R.draftAt >= (session ? 60 : t < 180 ? 8 : 30)) { R.draftAt = t; keepDraft(false); }
       // the clock: the talk against its target, or this answer
       var ans = state === 'qa' && R.qa ? t - R.qa.t0 : null;
@@ -763,21 +864,75 @@
         setTimeout(function () { if (alive && n.firstChild && R && R.nudgeText === text) n.innerHTML = ''; }, 3000);
       }
     }
-    function distract(t) {
-      var kinds = S.distractions, k = kinds[Math.floor(Math.random() * kinds.length)];
-      R.distractNext = t + 30 + Math.random() * 35;
-      var mute = 0;
-      if (k === 'cough') { var p = venue.crowd.cough(); audio.cough(Math.max(-1, Math.min(1, p.x / 10))); mute = 0.8; }
-      else if (k === 'phone') { audio.phone(); mute = 4.4; }
-      else if (k === 'feedback') { audio.squeal(); mute = 1.5; }
-      else if (k === 'late') { if (!venue.crowd.walk(false)) return; }
-      else if (k === 'leave') { if (!venue.crowd.walk(true)) return; }
+    /* ---------------------------------------------------------------- things go wrong
+       One mishap at a time, at a natural moment (in a breath, or on a new slide), never in the first seconds, never while
+       you are already stuck, never in the last stretch. Then we only measure: how long until your next word. */
+    var WRONG = {   // say: shown in words too. secs: how long it lasts. mute: seconds our own sound would spoil the measuring
+      cough: { say: 'Somebody coughs', secs: 1.2, mute: 0.8 }, phone: { say: 'A phone is ringing', secs: 5, mute: 4.4 },
+      late: { say: 'Somebody comes in late', secs: 5, mute: 0 }, leave: { say: 'Somebody gets up and leaves', secs: 5, mute: 0 },
+      feedback: { say: 'The speakers hum', secs: 2, mute: 1.5 }, projector: { say: 'The projector has gone dark', secs: 14, mute: 0 },
+      mic: { say: 'Your microphone cut out. Speak up', secs: 8, mute: 0 }
+    };
+    function firstWrong() { if (TEST && TEST.wrong) return TEST.wrong; var short = R.target && R.target <= 90; return S.trouble === 'mild' ? (short ? 18 : 30) + Math.random() * 15 : (short ? 12 : 20) + Math.random() * 12; }
+    function nextWrong(t) { return TEST && TEST.wrong ? t + TEST.wrong : t + (S.trouble === 'mild' ? 60 + Math.random() * 30 : 28 + Math.random() * 22); }
+    function tickWrong(t, live) {
+      var W = R.wrong; if (!W) return;
+      if (W.ev && t >= W.ev.end) endWrong();
+      if (W.wait && !(voice && voice.muted)) {   // the first word after it
+        if (live.speaking && t >= W.wait.from) { var s = Math.max(0, t - W.wait.from - (W.wait.was ? 0.1 : 0)); wentOn(s); }
+        else if (t - W.wait.from > 15) W.wait = null;   // no words for 15 seconds: the report says only that
+      }
+      if (!W.on || state !== 'talk' || W.ev || W.wait || t < W.next) return;
+      if (S.trouble === 'mild' && W.n >= 3) return;
+      if (R.target && t > R.target - Math.min(20, R.target * 0.2)) return;
+      if (live.silence > 3 && !TEST) return;
+      var late = t - W.next, breath = live.silence >= 0.35, turn = voice && t - (R.cardAt || -9) < 2.5;
+      if (!TEST && !(breath || (deck && turn)) && late < 12) return;
+      var kinds = S.distractions.filter(function (k) { return WRONG[k] && k !== W.last; });
+      if (!kinds.length) kinds = S.distractions.filter(function (k) { return WRONG[k]; });
+      if (!kinds.length) { W.next = 1e9; return; }   // only a late question is switched on: it comes at the end
+      if (deck && turn && kinds.indexOf('projector') >= 0 && Math.random() < 0.5) kinds = ['projector'];
+      goWrong(kinds[Math.floor(Math.random() * kinds.length)], t);
+    }
+    function wentOn(s) {
+      var W = R.wrong, k = W.wait.k; W.wait = null;
+      if (s <= 4) R.recovered++;
+      if (voice) voice.mark('went', k + '|' + (Math.round(s * 10) / 10));
+    }
+    function goWrong(k, t) {
+      var W = R.wrong, e = WRONG[k]; if (!e) return false;
+      W.next = nextWrong(t);
+      if (k === 'cough') { var p = venue.crowd.cough(); audio.cough(Math.max(-1, Math.min(1, p.x / 10))); }
+      else if (k === 'phone') { venue.crowd.fuss(5); audio.phone(); }
+      else if (k === 'feedback') audio.squeal();
+      else if (k === 'late' || k === 'leave') { if (!venue.crowd.walk(k === 'leave')) return false; }
+      else if (k === 'projector') { R.dark = true; screenPower(); }
+      var talking = voice && voice.live.speaking;
+      W.n++; W.last = k; W.say = e.say; W.ev = { k: k, end: t + (TEST && TEST.wrong ? Math.min(3, e.secs) : e.secs) };
       R.distractions++;
       if (voice) {
         voice.mark('distract', k);
-        if (mute) { voice.muted = true; setTimeout(function () { if (voice) voice.muted = false; }, mute * 1000); }
+        if (e.mute) { voice.muted = true; W.muteT = setTimeout(function () { if (voice && !(R && R.speaking)) voice.muted = false; }, e.mute * 1000); }
       }
-      R.pendingRecover.push({ check: t + mute + 3 });
+      W.wait = { k: k, from: t + e.mute, was: talking };
+      var b = $('[data-trouble]'); if (b) b.innerHTML = onScreen() ? '<span>' + UI.icon('info') + esc(e.say) + '</span>' : '';
+      drawMonitor(true);
+      return true;
+    }
+    function endWrong() {
+      var W = R && R.wrong; if (!W || !W.ev) return;
+      if (W.ev.k === 'projector') { R.dark = false; screenPower(); }
+      W.ev = null; W.say = '';
+      var b = $('[data-trouble]'); if (b) b.innerHTML = '';
+    }
+    /* stop at once, for the rest of this run: sounds end, the screen comes back, nothing more happens */
+    function calmRoom(quiet) {
+      if (!R || !R.wrong || !R.wrong.on) return;
+      R.wrong.on = false; audio.hush(); clearTimeout(R.wrong.muteT);
+      if (voice && !R.speaking) voice.muted = false;
+      endWrong(); R.wrong.wait = null;
+      $('[data-calm]').hidden = true;
+      if (!quiet) UI.toast('The room is calm for the rest of this run.');
     }
 
     /* ---------------------------------------------------------------- lighthouse beacons */
@@ -801,7 +956,9 @@
 
     /* ---------------------------------------------------------------- Q&A */
     function myQuestions() { return (!drill && talk && talk.questions) ? talk.questions.filter(function (q) { return q && q.trim(); }) : []; }
+    function lateOne() { return !defence && S.trouble !== 'off' && R && R.wrong && R.wrong.on && S.distractions.indexOf('question') >= 0; }
     function questionSet() {
+      if (defence) return defence.questions.map(function (q) { return q.q; });
       var mine = myQuestions().slice(), pick = [];
       while (pick.length < (mine.length > 3 ? 5 : 3) && mine.length) pick.push(mine.splice(Math.floor(Math.random() * mine.length), 1)[0]);
       if (pick.length >= 3) return pick;
@@ -821,33 +978,42 @@
     function startQA() {
       state = 'qa';
       if (R.talkEnd == null) R.talkEnd = R.t;
-      R.qa = { list: questionSet(), i: -1 };
-      cards = []; $('[data-cue]').hidden = !onScreen();
+      R.dark = false; R.blank = false; screenPower(); endWrong();
+      R.qa = { list: S.qa || defence || (drill && drill.qa) ? questionSet() : [], i: -1, late: -1 };
+      if (lateOne()) { var lq = C.questions.late || []; if (lq.length) { R.qa.late = R.qa.list.length; R.qa.list.push(lq[Math.floor(Math.random() * lq.length)]); } }
+      R.allCards = cards; cards = []; $('[data-cue]').hidden = !onScreen();
       nextQuestion();
     }
     function nextQuestion() {
       R.qa.i++;
       if (R.qa.i >= R.qa.list.length) { venue.crowd.ask(-1); return finish(); }
       R.questions++;
-      var q = R.qa.list[R.qa.i], who = venue.crowd.pick(S.venue === 'arena' ? 30 : 16);
+      var q = R.qa.list[R.qa.i], who = venue.crowd.pick(S.venue === 'arena' ? 30 : 16), D = defence && defence.questions[R.qa.i], isLate = R.qa.i === R.qa.late;
+      if (D) { var row = venue.people.map(function (p, i) { return i; }).sort(function (a, b) { return venue.people[a].x - venue.people[b].x; }); who = row[D.who % row.length]; }
       venue.crowd.ask(who);
-      venue.setSlide('Q&A', '');
+      if (!deck) venue.setSlide(defence ? 'Examiner ' + (D.who + 1) : 'Q&A', '');
+      if (isLate && voice) { R.distractions++; voice.mark('distract', 'question'); }
       R.qa.t0 = voice ? voice.now() : R.t;
-      if (voice) voice.mark('q', q.slice(0, 80));
+      if (voice) voice.mark('q', D ? 'Examiner ' + (D.who + 1) + ': ' + D.about : q.slice(0, 80));   // a thesis question quotes your abstract, so only its subject leaves this device
       var box = $('[data-cuecard]');
-      if (box) box.innerHTML = '<div class="n"><span><i></i>Question ' + (R.qa.i + 1) + ' of ' + R.qa.list.length + '</span><span><b data-anst>0:00</b> · 30 s to 2 min is plenty</span></div><div class="tx">“' + esc(q) + '”</div><div class="st-shape">' + esc(answerHint(q)) + '</div><div class="next">Press → when you\'ve answered</div>';
+      if (box) box.innerHTML = '<div class="n"><span><i></i>' + (isLate ? 'One more, sorry' : D ? 'Examiner ' + (D.who + 1) + ' · ' + (R.qa.i + 1) + ' of ' + R.qa.list.length : 'Question ' + (R.qa.i + 1) + ' of ' + (R.qa.late >= 0 ? R.qa.list.length - 1 : R.qa.list.length)) + '</span><span><b data-anst>0:00</b> · 30 s to 2 min is plenty</span></div><div class="tx">“' + esc(q) + '”</div><div class="st-shape">' + (D ? esc(D.hint) + (D.from ? '<details><summary>' + (defence.lang === 'fr' ? 'La phrase d’où elle vient' : 'The sentence it comes from') + '</summary>“' + esc(D.from) + '”</details>' : '') : esc(answerHint(q))) + '</div><div class="next">Press → when you\'ve answered</div>';
       drawHandCard(); drawMonitor(true);
-      speak(q);
+      if (box) box.className = 'st-cuecard';
+      speak(q, D);
     }
-    function speak(text) {
+    function speak(text, D) {
       if (!window.speechSynthesis || TEST) return;
       try {
         var u = new SpeechSynthesisUtterance(text);
-        var vs = speechSynthesis.getVoices().filter(function (v) { return /^en/i.test(v.lang); });
-        if (vs.length) u.voice = vs[Math.floor(Math.random() * vs.length)];
-        u.rate = 1; u.pitch = 0.9 + Math.random() * 0.3;
+        var lang = D && defence.lang === 'fr' ? 'fr' : 'en', vs = speechSynthesis.getVoices().filter(function (v) { return v.lang.toLowerCase().indexOf(lang) === 0 && v.localService !== false; });
+        if (!vs.length) vs = speechSynthesis.getVoices().filter(function (v) { return v.lang.toLowerCase().indexOf(lang) === 0; });
+        if (D && !vs.length) return;   // no voice for this language: the question is on the card and the monitor
+        if (D && vs.some(function (v) { return v.localService === false; })) return;   // an online voice would send your words away
+        if (vs.length) u.voice = vs[D ? D.who % vs.length : Math.floor(Math.random() * vs.length)];
+        u.lang = u.voice ? u.voice.lang : lang; u.rate = 1; u.pitch = D ? [0.85, 1.1, 0.97][D.who] : 0.9 + Math.random() * 0.3;
         if (voice) voice.muted = true;
-        u.onend = u.onerror = function () { setTimeout(function () { if (voice) voice.muted = false; }, 300); };
+        if (R) R.speaking = true;
+        u.onend = u.onerror = function () { if (R) R.speaking = false; setTimeout(function () { if (voice) voice.muted = false; }, 300); };
         speechSynthesis.cancel(); speechSynthesis.speak(u);
       } catch (e) { if (voice) voice.muted = false; }
     }
@@ -873,12 +1039,13 @@
     function endTalk() {
       if (state !== 'talk') return;
       if (R.talkEnd == null) R.talkEnd = R.t;
-      if ((S.qa || (drill && drill.qa)) && !(R.qa)) { audio.applause(0.35, 2); venue.crowd.applaud(0.35, false); setTimeout(function () { if (alive && R) { venue.crowd.calm(); startQA(); } }, 2200); state = 'between'; return; }
+      if ((S.qa || defence || (drill && drill.qa) || lateOne()) && !(R.qa)) { audio.applause(0.35, 2); venue.crowd.applaud(0.35, false); setTimeout(function () { if (alive && R) { venue.crowd.calm(); startQA(); } }, 2200); state = 'between'; return; }
       finish();
     }
     function finish() {
       if (state === 'outro' || state === 'saving' || state === 'results') return;
       if (held) release();
+      calmRoom(true); $('[data-calm]').hidden = true; look.back = false;
       state = 'outro';
       var avgQ = R.qs.length ? MB.mean(R.qs.slice(-60)) : 0.6;
       if (voice) voice.muted = true;
@@ -944,11 +1111,14 @@
         Object.assign(extra, body);
       }
       if (R.hands.samples > 30) { extra.tracked_hands = true; extra.gest_share = R.hands.active / R.hands.samples; extra.sway = R.sway.secs ? R.sway.dist / R.sway.secs : 0; }
+      if (deck) extra.slides = deck.pages;
       if (R.beacons) { extra.beacons = R.beacons; extra.beacons_hit = R.beaconsHit; }
       if (transcript) { extra.transcript = true; extra.words = transcript.words; extra.word_fillers = transcript.fillers; extra.filler_words = transcript.byWord; }
       var metrics = voice ? voice.summary(extra) : Object.assign({ secs: R.t }, extra);
       var tl = voice ? voice.timeline(R.gaze.map(function (g) { return [g[0], g[1]]; })) : { step: 1, events: [] };
-      return { kind: drill ? 'drill' : ref === 'sample' ? 'sample' : ref === 'free' ? 'impromptu' : 'talk', drill: drill ? drill.key : null,
+      var ins = []; (R.allCards || cards).forEach(function (c, i) { if (c.inside) ins.push(i); });
+      if (ins.length) tl.inside = ins;
+      return { kind: drill ? 'drill' : ref === 'sample' ? 'sample' : ref === 'free' || defence ? 'impromptu' : 'talk', drill: drill ? drill.key : null,
         talk_id: drill || isPublic ? null : talk.id, title: drill ? drill.name + (R.topic ? ': ' + R.topic : '') : talk.title, venue: S.venue, crowd: crowdCount(), mood: S.mood,
         mode: mode, nerves_before: nervesBefore, nerves_after: nervesAfter, metrics: metrics, timeline: tl, ladder: info.ladder ? info.ladder.n : null };
     }
@@ -961,7 +1131,7 @@
       houseMusic('results');
       saved = { res: res, payload: payload };
       var sc = res.score, id = res.id || null;
-      var meta = { title: payload.title, when: Date.now(), run: mine ? mine.id : null };
+      var meta = { title: payload.title, when: Date.now(), run: mine ? mine.id : null, set: payload.talk_id || payload.drill || payload.title };
       var stored = tape || (words && words.length) ? MB.Tapes.put(id || 'guest', tape, meta, words) : (id ? Promise.resolve({ ok: true }) : MB.Tapes.del('guest').then(function () { return { ok: true }; }));
       stored.then(function (r) {
         if (mine) {   // the run is safe now; a visitor's numbers stay, so an account made afterwards can still have them
@@ -973,7 +1143,7 @@
           if (box) box.innerHTML = '<div class="st-error"><b>The recording could not be kept.</b> ' + (r.full ? 'This browser\'s storage is full.' : 'This browser would not store it.') + ' Your scores are safe. Download the recording now, or it goes when you leave this page.<br><button class="st-btn" data-savetape style="margin-top:10px">' + UI.icon('down') + 'Download the recording</button></div>';
         }
       });
-      if (!id) { try { sessionStorage.setItem('mb.guestReport', JSON.stringify({ score: sc, timeline: res.timeline, moments: res.moments, answers: res.answers, payload: { title: payload.title, venue: payload.venue, crowd: payload.crowd, mode: payload.mode, metrics: payload.metrics, kind: payload.kind, drill: payload.drill } })); } catch (e) { UI.toast('This browser is blocking storage, so the full report can\'t open. Your score is below.', 'error'); } }
+      if (!id) { try { sessionStorage.setItem('mb.guestReport', JSON.stringify({ score: sc, timeline: res.timeline, moments: res.moments, answers: res.answers, went: res.went, cards: res.cards, payload: { title: payload.title, venue: payload.venue, crowd: payload.crowd, mode: payload.mode, metrics: payload.metrics, kind: payload.kind, drill: payload.drill } })); } catch (e) { UI.toast('This browser is blocking storage, so the full report can\'t open. Your score is below.', 'error'); } }
       $('[data-center]').innerHTML = ''; $('[data-hud]').hidden = true; $('[data-look]').hidden = true; selfView(false);
       if (session) { vrResults(sc); }
       drawFlatResults(sc, res, id);
@@ -1198,7 +1368,7 @@
       unsaved = false; held = null; draft = null;
       saveReflection();
       R = null; tape = null; saved = null; recorder = null; transcript = null; nervesAfter = null; scrollWords = null;
-      cards = drill ? (drill.cards || []).slice() : (talk.cards || []).slice();
+      cards = ownCards(); slideNow = 0;
       buildVenue();
       if (session) { vrReady(); state = 'ready'; return; }
       showMic();
@@ -1211,6 +1381,15 @@
     view.addEventListener('click', function (e) {
       var b;
       if (e.target.closest('[data-hold]')) { hold('pause'); return; }
+      if (e.target.closest('[data-calm]')) { calmRoom(); return; }
+      if ((b = e.target.closest('[data-lookback]'))) { look.preview = !look.preview; panel.classList.toggle('peek', look.preview); b.lastChild.textContent = look.preview ? 'Back to the room' : 'See it on the stage'; return; }
+      if (e.target.closest('[data-decknotes]')) { notesBox(); return; }
+      if (e.target.closest('[data-deckdel]')) {
+        MB.Deck.del(DECK).then(function () { if (deck) deck.close(); deck = null; look.preview = false; panel.classList.remove('peek'); cards = ownCards(); drawSlidesBox(); setupFacts(); buildVenue(); }, function () { UI.toast('The slides were not removed. Please try again.', 'error'); });
+        return;
+      }
+      if (e.target.closest('[data-flipok]')) { panel.querySelector('[data-camflip]').innerHTML = '<span>Good. This device remembers it.</span>'; return; }
+      if (e.target.closest('[data-flipno]')) { UI.store.set('cam_flip', !UI.store.get('cam_flip', false)); panel.querySelector('[data-camflip] span').textContent = 'Turned round. Look left again: right now?'; return; }
       if (e.target.closest('[data-goon]')) { goOn(); return; }
       if (e.target.closest('[data-heldend]')) { release(); finishNow(); return; }
       if (e.target.closest('[data-micagain]')) { showMic(); return; }
@@ -1220,6 +1399,7 @@
       if ((b = e.target.closest('[data-seg] button'))) {
         var k = b.parentNode.getAttribute('data-seg'); S[k] = b.getAttribute('data-v');
         b.parentNode.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+        if (k === 'trouble') { var dl = panel.querySelector('[data-dislist]'); dl.hidden = S.trouble === 'off'; if (S.trouble !== 'off' && !S.distractions.length) { S.distractions = C.distractions.map(function (d) { return d.key; }); dl.querySelectorAll('input').forEach(function (x) { x.checked = true; }); } }
         refreshHints(); savePrefs(); if (k === 'mood') rebuildSoon(); return;
       }
       if ((b = e.target.closest('[data-nerves] button'))) {
@@ -1228,7 +1408,7 @@
         b.parentNode.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
         return;
       }
-      if (e.target.closest('[data-tomic]')) { if (drill && drill.breathing) { mode = 'flat'; startBreathe(false); } else showMic(); return; }
+      if (e.target.closest('[data-tomic]')) { saveNotes(); look.preview = false; panel.classList.remove('peek'); if (deckBusy) { UI.toast('One moment, your slides are still opening.'); return; } if (drill && drill.breathing) { mode = 'flat'; startBreathe(false); } else showMic(); return; }
       if (e.target.closest('[data-backsetup]')) { showSetup(); return; }
       var bf = panel.querySelector('[data-breathefirst]');
       if (e.target.closest('[data-go-vr]')) { wantBreathe = !!(bf && bf.checked); enterXR('vr'); return; }
@@ -1250,11 +1430,12 @@
     view.addEventListener('change', function (e) {
       var t = e.target;
       if (t.matches('[data-fill]')) { S.fill = +t.value; panel.querySelector('[data-crowdn]').textContent = MB.num(crowdCount()); savePrefs(); rebuildSoon(); }
+      else if (t.matches('[data-deckfile]')) { addDeck(t.files[0]); t.value = ''; }
       else if (t.matches('[data-dis]')) { var k = t.getAttribute('data-dis'); S.distractions = S.distractions.filter(function (x) { return x !== k; }); if (t.checked) S.distractions.push(k); savePrefs(); }
       else if (t.matches('[data-opt]')) { S[t.getAttribute('data-opt')] = t.checked; savePrefs(); if (t.getAttribute('data-opt') === 'house_lights') rebuildSoon(); }
       else if (t.matches('[data-housemusic]')) { UI.store.set('house_music', t.checked); houseMusic(t.checked ? 'setup' : null); }
     });
-    view.addEventListener('input', function (e) { if (e.target.matches('[data-fill]')) panel.querySelector('[data-crowdn]').textContent = MB.num(Math.max(venueInfo().min, Math.round(venueInfo().max * +e.target.value))); });
+    view.addEventListener('input', function (e) { if (e.target.matches('[data-note]')) { clearTimeout(noteT); noteT = setTimeout(saveNotes, 700); return; } if (e.target.matches('[data-fill]')) panel.querySelector('[data-crowdn]').textContent = MB.num(Math.max(venueInfo().min, Math.round(venueInfo().max * +e.target.value))); });
     // looking around with the mouse or a finger
     cv.addEventListener('pointerdown', function (e) { look.drag = { x: e.clientX, y: e.clientY, yaw: look.yaw, pitch: look.pitch }; try { cv.setPointerCapture(e.pointerId); } catch (x) {} });
     cv.addEventListener('pointermove', function (e) {
@@ -1275,6 +1456,9 @@
       if (state === 'talk' || state === 'qa') {
         if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); nextCard(); }
         else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prevCard(); }
+        else if ((e.key === 'b' || e.key === 'B' || e.key === '.') && state === 'talk') { e.preventDefault(); blank(); }   // B and "." are what clickers send for a blank screen
+        else if (e.key === 'v' || e.key === 'V') { if (onScreen()) look.back = !look.back; }
+        else if (e.key === 'c' || e.key === 'C') calmRoom();
         else if (e.key === 'ArrowUp' && R) { R.scroll = Math.max(0, R.scroll - 4); drawScrollCue(); }
         else if (e.key === 'ArrowDown' && R) { R.scroll += 4; drawScrollCue(); }
         else if (e.key === 'p' || e.key === 'P') { if (held) goOn(); else hold('pause'); }
@@ -1291,7 +1475,8 @@
       if (running()) { if (R.talkEnd == null) R.talkEnd = R.t; keepDraft(true); }   // left in the middle: Backstage offers it
       alive = false;
       if (player) player.stop();
-      clearTimeout(rebuildTimer);
+      clearTimeout(rebuildTimer); if (noteT) saveNotes();
+      if (deck) { deck.close(); deck = null; }
       houseMusic(null);
       try { if (session) session.end(); } catch (e) {}
       try { if (recorder && recorder.state !== 'inactive') recorder.stop(); } catch (e) {}
@@ -1310,15 +1495,23 @@
       C = r[0]; info = r[1]; T = r[2];
       tmpV = new T.Vector3(); tmpV2 = new T.Vector3(); headV = new T.Vector3(); dirV = new T.Vector3(); quat = new T.Quaternion();
       S = Object.assign({}, info.prefs, ctx.me ? {} : guestPrefs(), info.preset || {});
+      if (['off', 'mild', 'lively'].indexOf(S.trouble) < 0) S.trouble = (S.distractions || []).length ? 'lively' : 'off';
       talk = info.talk || { title: 'Talk', cards: [], target_min: 0, venue: S.venue };
       drill = info.drill || null;
       if (drill) S.venue = drill.venue; else if (talk.venue && (!isPublic || info.ladder)) S.venue = talk.venue;
       if (!C.venueBy[S.venue]) S.venue = 'redcircle';
-      cards = drill ? (drill.cards || []).slice() : (talk.cards || []).slice();
+      kindRoom();
+      if (ref === 'defence') {
+        defence = MB.Prep.defence.load();
+        if (!defence || !defence.questions.length) { UI.go('defence'); return; }
+        talk = Object.assign({}, talk, { title: defence.title || talk.title, target_min: defence.minutes || 0 }); S.venue = 'interview'; S.fill = 0.75; S.trouble = 'off';
+      }
+      cards = ownCards();
       init3D();
       buildVenue();
       showSetup();
-      window.MB_STAGE = { state: function () { return state; }, R: function () { return R; }, voice: function () { return voice; }, venue: function () { return venue; },
+      openDeck(true);
+      window.MB_STAGE = { deck: function () { return deck; }, wrong: function (k) { return goWrong(k, R.t); }, calm: calmRoom, cards: function () { return cards; }, blank: blank, state: function () { return state; }, R: function () { return R; }, voice: function () { return voice; }, venue: function () { return venue; },
         S: function () { return S; }, hold: hold, goOn: goOn, stream: function () { return stream; }, draft: function () { return draft; }, cam: function () { return cam; }, begin: begin, endTalk: endTalk, finish: finish, nextCard: nextCard, vrPreview: function (w) { if (w === 'results' && saved) vrResults(saved.res.score); else vrReady(); } };
     }, function (e) {
       panel.hidden = false;

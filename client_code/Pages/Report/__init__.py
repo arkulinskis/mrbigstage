@@ -64,7 +64,7 @@ class Report(ReportTemplate):
                 "seconds": p["metrics"].get("secs"), "confidence": sc.get("confidence"), "created": None,
                 "parts": sc.get("parts"), "metrics": p.get("metrics"), "timeline": g.get("timeline") or {}, "band": sc.get("band"),
                 "tips": sc.get("tips"), "strengths": sc.get("strengths"), "facts": sc.get("facts"), "before": None, "reflection": "",
-                "reasons": sc.get("reasons") or {}, "moments": g.get("moments") or {}, "answers": g.get("answers") or [],
+                "reasons": sc.get("reasons") or {}, "moments": g.get("moments") or {}, "answers": g.get("answers") or [], "went": g.get("went") or [], "cards": g.get("cards") or [],
                 "kind": p.get("kind"), "drill": p.get("drill"), "talk_id": None, "guest": True}
 
     def _from_example(self):
@@ -96,7 +96,7 @@ class Report(ReportTemplate):
         self.walk_part.visible = self.line_part.visible = bool(tl.get("vol"))
         if tl.get("vol"):
             self.walk.load(tl, [dict(x, timeline=None) for x in items], tape_id=None if self.example else d["id"], src="_/theme/example-talk.mp3" if self.example else None,
-                           title=d.get("title") or "", fillers=d.get("fillers") or self.c.get("fillers") or "")
+                           title=d.get("title") or "", fillers=d.get("fillers") or self.c.get("fillers") or "", own=d.get("my_words") or "")
 
     @handle("more_button", "click")
     def more_button_click(self, **event_args):
@@ -157,6 +157,20 @@ class Report(ReportTemplate):
         self.answers_part.visible = bool(ans)
         self.answers_panel.items = [{"q": a["q"], "v": "no answer heard" if not a["secs"] else "%s, after %s s" % (mb.fmt_secs(a["secs"]), r1(max(0, a["wait"] or 0), 1))}
                                     for a in ans]
+        went = d.get("went") or []
+        self.went_part.visible = bool(went)
+        self.went_panel.items = [{"head": "%s, %s" % (mb.fmt_secs(w["t"]), w["what"][0].lower() + w["what"][1:]), "say": w["say"]} for w in went]
+        ct = d.get("cards") or []
+        self.cards_part.visible = len(ct) > 1
+        slides = bool(m.get("slides"))
+        top = max([x["secs"] for x in ct] or [1]) or 1
+        self.cards_panel.items = [{"name": "%s %d" % ("Slide" if slides else "Card", x["n"]), "secs": x["secs"], "share": round(x["secs"] / float(top) * 100), "inside": x.get("inside")} for x in ct]
+        self.cards_title.text = "Time on each %s" % ("slide" if slides else "card")
+        state.heading(self.cards_title, 2)
+        long = [x for x in ct if x.get("inside") and x["secs"] > 20]
+        self.cards_note.visible = any(x.get("inside") for x in ct)
+        self.cards_note.text = "The yellow bars are the cards you marked as inside jokes. %s" % (
+            "Card %s took over 20 seconds, which is long for people who weren't there." % ", ".join(str(x["n"]) for x in long) if long else "All under 20 seconds.")
         self._card()
         # numbers
         nums = [(f.get("wpm") if f.get("wpm") is not None else "–", "words a minute"),
@@ -170,7 +184,6 @@ class Report(ReportTemplate):
                 ("%d dB" % round(m["vol_snr"]) if m.get("vol_snr") is not None else "–", "above the room noise"),
                 (f.get("timbre") or "–", "timbre (brightness)"),
                 (pct(m["clarity"]) if m.get("clarity") is not None else "–", "voice clarity (vs breathy)"),
-                ("%s / %s" % (m.get("uptalk") or 0, m["phrases"]) if m.get("phrases") else "–", "sentences rising like a question"),
                 ("%s / %s" % (m.get("trail") or 0, m["phrases"]) if m.get("phrases") else "–", "sentences fading out")]
         if m.get("distractions"):
             nums.append(("%s / %s" % (m.get("recovered") or 0, m["distractions"]), "distractions you talked through"))

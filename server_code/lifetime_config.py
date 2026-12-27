@@ -14,6 +14,8 @@ FREE = [
     "A full report for every run: all scores with their reasons, tips, timeline and recording",
     "The 3 moments to work on first, and one that went well",
     "All your runs, progress, badges and recordings",
+    "Your slides on the stage, things going wrong, the countdown plan, wedding mode, the thesis panel and the opening lab",
+    "Your first club evening, and every evening for members",
 ]
 PAID = [
     "Every moment in every run, each with what to try",
@@ -21,5 +23,6 @@ PAID = [
     "Each skill over all the takes of one talk",
 ]
 PRICE = 29
+CLUB_PRICE = 69   # one payment: any number of club evenings for one host, with lifetime access. The first evening is free.
 CAPS = {}
 FREE_CAPS = {}

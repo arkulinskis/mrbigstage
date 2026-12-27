@@ -6,7 +6,7 @@
         <div class="ui-wrap fh-top">
           <div class="fh-copy">
             <h1>Own the <em>big stage.</em></h1>
-            <p class="lp-lead">This is the view you are nervous about. Rehearse in it, on this screen, with your webcam or in VR, then hear the exact seconds to work on.</p>
+            <p class="lp-lead">This is the view you are nervous about. Load your slides, rehearse in it on this screen, with your webcam or in VR, and let a few things go wrong here first.</p>
             <div class="lp-cta" anvil:name="guest_cta">
               <a class="ui-btn primary lg" href="#stage/sample"><i class="ic ic-mic"></i>Give the sample talk</a>
               <a class="ui-btn lg" href="#auth/signup">Start free</a>
@@ -21,6 +21,7 @@
           <div class="fh-hand">
             <button type="button" class="fh-b" anvil:on-dom:click="self.left_click" aria-label="Look left"><i class="ic ic-back"></i></button>
             <button type="button" class="fh-b" anvil:on-dom:click="self.right_click" aria-label="Look right"><i class="ic ic-arrow"></i></button>
+            <button type="button" class="fh-b wide" anvil:dom-node="b_slide" aria-pressed="false" anvil:on-dom:click="self.slide_click"><i class="ic ic-image"></i>Your slide</button>
             <span class="fh-say" anvil:dom-node="say" aria-live="polite">Drag to look around. The people you look at wake up.</span>
           </div>
           <div class="fh-hand">
@@ -29,6 +30,7 @@
               <button type="button" data-mood="neutral" anvil:dom-node="m_neutral" anvil:on-dom:click="self.mood_click">Neutral</button>
               <button type="button" data-mood="tough" anvil:dom-node="m_tough" anvil:on-dom:click="self.mood_click">Tough</button>
             </div>
+            <button type="button" class="fh-b wide" anvil:on-dom:click="self.wrong_click"><i class="ic ic-zap"></i>Make something go wrong</button>
             <button type="button" class="fh-b wide" anvil:on-dom:click="self.applaud_click"><i class="ic ic-hand"></i>Take a bow</button>
           </div>
         </div>
@@ -68,8 +70,8 @@
         <div class="ui-wrap lp-how">
           <div class="lp-side"><h2>From a blank page to the big day</h2><p>Five minutes at a time is enough.</p></div>
           <ol class="lp-ol">
-            <li><h3>Write it as cue cards</h3><p>Start from a template (toast, pitch, interview answer, big-idea talk) or paste your script. Add the date and the questions you expect: Backstage counts down and tells you what to rehearse today.</p></li>
-            <li><h3>Stand up and say it</h3><p>Cards in your hand, a monitor at your feet, or a teleprompter that waits when you pause. Coughs, a ringing phone and latecomers if you want them. Then the audience asks your questions.</p></li>
+            <li><h3>Write it as cue cards</h3><p>Start from a template (toast, pitch, interview answer, big-idea talk) or paste your script. Add the date and the questions you expect: You get a plan that fits the days left, with one easy run the day before.</p></li>
+            <li><h3>Stand up and say it, slides and all</h3><p>Load your deck as a PDF (PowerPoint, Keynote and Google Slides all export one): it goes on the big screen, your clicker works, and your notes stay on the monitor at your feet. If you want, a phone rings, the projector dies or somebody walks out. The report shows how you went on.</p></li>
             <li><h3>Hear the seconds that matter</h3><p>A score with reasons, your recording, and three moments to work on first. Then a two-minute drill for the weakest one.</p></li>
           </ol>
         </div>
@@ -89,7 +91,7 @@
         <div class="ui-wrap lp-how">
           <div class="lp-side"><h2>Your voice stays with you</h2><p anvil:name="counters"><anvil-component type="Label" name="count_line"></anvil-component></p></div>
           <div class="lp-priv">
-            <p>Your voice and picture are analysed inside your browser. We save numbers, such as your pace and how many pauses you made. Recordings stay on the device that made them.</p>
+            <p>Your voice and picture are analysed inside your browser. We save numbers, such as your pace and how many pauses you made. Recordings and slides stay on the device that made them. <a href="#voice">See what is kept, and delete it</a>.</p>
             <p>The transcript is off until you switch it on, because browsers send the sound to their maker's speech service (Google for Chrome, Apple for Safari). The words themselves are kept on your device.</p>
             <p>Works in any modern browser. In a VR headset's browser, such as Meta Quest, you stand on the stage.</p>
           </div>
@@ -100,13 +102,13 @@
         <div class="ui-wrap lp-how">
           <div class="lp-side"><h2>Questions</h2></div>
           <div class="lp-faq">
-            <details><summary>What does "confidence" mean here?</summary><p>Listeners hear confidence as a mix of things, so we measure each one: your pace (words a minute and whether you rush), pauses, hesitation sounds, volume and projection, pitch variety (melody vs monotone), steadiness and timbre (shaky or breathy vs full), how your sentences end (rising like a question or fading), eye contact and gestures, and timing. Each gets a score; the Stage Confidence score blends them, weighted by how much audiences notice them.</p></details>
+            <details><summary>What does "confidence" mean here?</summary><p>Listeners hear confidence as a mix of things, so we measure each one: your pace (words a minute and whether you rush), pauses, hesitation sounds, volume and projection, pitch variety (melody vs monotone), steadiness and timbre (shaky or breathy vs full), whether the ends of your sentences can still be heard, eye contact and gestures, and timing. Each gets a score; the Stage Confidence score blends them, weighted by how much audiences notice them.</p></details>
             <details><summary>Do I need a VR headset?</summary><p>No. It's built for Meta Quest and other WebXR headsets (open the site in the headset's browser and press Enter VR), but it works on any computer or phone too. Without a headset, turn on your camera: it follows your head and face in your browser (the picture never leaves your device) to measure eye contact, smiles, blinks, gestures and posture. No camera? Look around with the mouse instead.</p></details>
-            <details><summary>Is my voice recorded or uploaded?</summary><p>Your microphone is analysed live inside your browser. We save only the numbers (like your pace and how many pauses you made). If you turn on recording, the audio stays in your browser so you can listen back; it is never sent to us.</p></details>
+            <details><summary>Is my voice recorded or uploaded?</summary><p>Your microphone is analysed live inside your browser. If you switch on the transcript, your browser sends the sound to its maker's speech service; everything else works without it. We save only the numbers (like your pace and how many pauses you made). If you turn on recording, the audio stays in your browser so you can listen back; it is never sent to us.</p></details>
             <details><summary>What if I close the tab or my microphone comes out?</summary><p>The run is copied to your own device every few seconds while you speak. If the microphone is unplugged the stage stops and waits for it. If the tab closes, the app offers you the run next time.</p></details>
-            <details><summary>How accurate is it?</summary><p>It's a coach, not a lab. Pace and pauses are close; hesitation sounds and sentence endings are good estimates. The most useful thing is the trend: the same measurements, every time, so you can see yourself improve.</p></details>
+            <details><summary>How accurate is it?</summary><p>It's a coach, not a lab. Pace and pauses are close; hesitation sounds and sentence endings are good estimates. Your accent is never scored. The most useful thing is the trend: the same measurements, every time, so you can see yourself improve.</p></details>
             <details><summary>Can I try it without an account?</summary><p>Yes. Try the sample talk or any drill right now. An account (free) saves your talks, reports and progress, and the run you just did comes with you.</p></details>
-            <details><summary>Who is it for?</summary><p>Anyone who has to speak: a wedding toast, a job interview, a class presentation, a team update, a conference talk, or just being less scared of putting your hand up.</p></details>
+            <details><summary>Who is it for?</summary><p>Anyone who has to speak: a wedding toast, a job interview, a class presentation, a team update, a conference talk, or just being less scared of putting your hand up. There is <a href="#defence">a thesis defence panel</a> that asks about your own abstract, and <a href="#club">a page for club evenings</a> with timing lights and private feedback.</p></details>
           </div>
         </div>
       </section>

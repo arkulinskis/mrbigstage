@@ -1,0 +1,26 @@
+<anvil-form layout="MrBigStage.Layouts.Shell">
+  <anvil-block slot="content">
+    <div class="ui-wrap"><div class="pp">
+      <h1>Your voice stays here</h1>
+      <p class="pp-lead">Recordings, camera pictures and slides are kept in this browser, on this device. We never receive them.</p>
+      <h2>In this browser right now</h2>
+      <div anvil:dom-node="kept"></div>
+      <h2>What happens when you speak</h2>
+      <p>Your browser measures the sound while you talk: pace, pauses, loudness, pitch. With the camera on, it also measures where your head points, your hands and your smile. The sound and the picture are used for that moment only, unless you turn on "Record me". Then the recording is written to this browser's own storage. The newest 12 stay, and the first take of each talk.</p>
+      <p>If you have an account, the numbers from a run are saved to it, with a timeline of those numbers, the title of the talk, your cue cards and any notes you write. There is no sound, picture or transcript in there. Without an account nothing is saved outside this tab; the numbers go to our server for a moment to be scored.</p>
+      <h2>One switch does send sound away</h2>
+      <div class="vo-sent">
+        <p>The transcript is off until you turn it on. When it is on, your browser sends the sound of your voice to its maker's speech service while you talk: Google for Chrome, Microsoft for Edge, Apple for Safari. We don't get it, and we can't see what they do with it.</p>
+        <p>You don't need it. Pace, pauses, hesitation sounds and every score are measured without it. Leave it off and no sound leaves this device.</p>
+      </div>
+      <h2>What gets downloaded</h2>
+      <p>The camera coach loads its detection program from jsDelivr and Google's servers the first time you use it. That is a download to you: the camera picture goes nowhere. Audience questions read aloud use a voice that is installed on your device.</p>
+      <div anvil:name="member_part">
+        <h2>The numbers in your account</h2>
+        <p>Open any report and press Delete to remove it from your progress and from our database. To get a copy of everything, or to delete the whole account, use Privacy &amp; Terms.</p>
+        <div class="ui-row"><a class="ui-btn" href="#progress"><i class="ic ic-trend"></i>Your reports</a><button type="button" class="ui-btn" data-lk-open="overview"><i class="ic ic-lock"></i>Privacy &amp; Terms</button></div>
+      </div>
+      <p class="fine-print">Clearing this site's data in your browser settings deletes the same things as the button above.</p>
+    </div></div>
+  </anvil-block>
+</anvil-form>

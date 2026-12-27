@@ -52,6 +52,16 @@
             <div class="ui-card tk-save">
               <anvil-component type="Button" name="save_button" prop:text="Save" prop:role='["btn", "btn-primary", "btn-block", "ic-check"]'></anvil-component>
               <anvil-component type="Button" name="practise_button" prop:text="Save and practise" prop:role='["btn", "btn-block", "ic-mic"]'></anvil-component>
+              <a class="ui-btn ghost block" anvil:name="plan_link" href="#home"><i class="ic ic-calendar"></i>Plan until the day</a>
+            </div>
+            <div class="ui-card" anvil:name="wedding_part">
+              <h3 class="tk-side-h">Wedding speech</h3>
+              <anvil-component type="Label" name="wedding_line"></anvil-component>
+              <anvil-component type="Button" name="three_button" prop:text="Aim for three minutes" prop:role='["btn", "btn-sm"]'></anvil-component>
+              <h3 class="tk-side-h">Will everybody laugh?</h3>
+              <anvil-component type="RepeatingPanel" name="inside_panel" prop:item_template="MrBigStage.Items.InsideRow"></anvil-component>
+              <p class="muted small" anvil:name="inside_none">No signs of an inside joke. You know better: tick "Inside joke" on a card.</p>
+              <p class="fine-print">We look for words such as "remember when" and "that night". We can't tell what is funny.</p>
             </div>
             <div class="ui-card tk-qs">
               <h3 class="tk-side-h">Questions you expect</h3>

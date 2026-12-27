@@ -6,6 +6,7 @@ A session row keeps only numbers: the scores, the measured metrics and a compact
 """
 from typing import Any
 import datetime as dt
+import re
 
 import anvil.server
 from anvil.tables import app_tables
@@ -17,13 +18,14 @@ from . import content, content_example, DemoData, Lifetime, Moments, Scoring, Ta
 
 KINDS = {"talk", "drill", "impromptu", "sample"}
 MODES = {"vr", "ar", "flat", "cam"}
-EVENT_KINDS = {"pause", "filler", "card", "uptalk", "trail", "distract", "q", "beacon", "note"}
+EVENT_KINDS = {"pause", "filler", "card", "uptalk", "trail", "distract", "q", "beacon", "note", "went"}
 SERIES = ("vol", "pitch", "rate", "gaze")
 MAX_POINTS = 3600
 
 DEFAULT_PREFS = {
     "venue": "redcircle", "mood": "neutral", "prompter": "cards", "coach": "subtle", "fill": 1.0, "distractions": [],
     "qa": False, "record": True, "transcript": False, "clock": True, "house_lights": False, "applause": True,
+    "trouble": "off", "my_words": "", "speech_lang": "", "plain": False,
     "fillers_list": "um, uh, like, you know, basically, actually, literally, kind of, sort of, I mean",
 }
 
@@ -33,6 +35,8 @@ def prefs_of(user):
     p = dict(DEFAULT_PREFS)
     if user is not None and isinstance(user["prefs"], dict):
         p.update({k: v for k, v in user["prefs"].items() if k in DEFAULT_PREFS})
+        if p["distractions"] and "trouble" not in user["prefs"]:
+            p["trouble"] = "lively"   # chosen before there was a level: keep what they had
     return p
 
 
@@ -53,7 +57,13 @@ def clean_prefs(p):
     if isinstance(p.get("distractions"), list):
         keys = [d["key"] for d in content.DISTRACTIONS]
         out["distractions"] = [d for d in p["distractions"] if d in keys]
-    for k in ("qa", "record", "transcript", "clock", "house_lights", "applause"):
+    if p.get("trouble") in [t["key"] for t in content.TROUBLES]:
+        out["trouble"] = p["trouble"]
+    if "my_words" in p:
+        out["my_words"] = C.text(p.get("my_words"), 1500)
+    if isinstance(p.get("speech_lang"), str) and re.fullmatch(r"([a-z]{2,3}-[A-Z]{2})?", p["speech_lang"]):
+        out["speech_lang"] = p["speech_lang"]
+    for k in ("qa", "record", "transcript", "clock", "house_lights", "applause", "plain"):
         if k in p:
             out[k] = bool(p[k])
     if "fillers_list" in p:
@@ -63,11 +73,16 @@ def clean_prefs(p):
 
 @anvil.server.callable(require_user=True)
 def save_prefs(p):
-    me = C.require_user()
+    return C.ok(prefs=_merge_prefs(C.require_user(), clean_prefs(p)))
+
+
+@tables.in_transaction
+def _merge_prefs(me, new):
+    """Two tabs saving different settings at the same moment both keep theirs."""
     cur = prefs_of(me)
-    cur.update(clean_prefs(p))
+    cur.update(new)
     me["prefs"] = cur
-    return C.ok(prefs=cur)
+    return cur
 
 
 @anvil.server.callable(require_user=True)
@@ -120,9 +135,12 @@ def get_stage(ref):
         out["talk"] = {"id": ref, "title": "Ladder %d: %s" % (rg["n"], rg["name"]), "occasion": "other", "target_min": rg["minutes"],
                        "venue": rg["venue"], "cards": [{"text": "%s Need something to say? %s" % (rg["goal"], topic), "slide": rg["name"]}]}
         out["ladder"] = rg
-        out["preset"] = {"venue": rg["venue"], "fill": rg["fill"], "mood": rg["mood"], "distractions": list(rg["distractions"]), "qa": rg["qa"]}
+        out["preset"] = {"venue": rg["venue"], "fill": rg["fill"], "mood": rg["mood"], "distractions": list(rg["distractions"]),
+                         "trouble": "lively" if rg["distractions"] else "off", "qa": rg["qa"]}
     elif ref == "sample":
         out["talk"] = content.SAMPLE_TALK
+    elif ref == "defence":   # the questions are made and kept on the device: the server never sees the abstract
+        out["talk"] = {"id": "defence", "title": "Thesis defence", "occasion": "other", "target_min": 0, "venue": "interview", "cards": []}
     elif ref == "free":
         out["talk"] = {"id": "free", "title": "Free talk", "occasion": "other", "target_min": 0, "venue": out["prefs"]["venue"], "cards": []}
     else:
@@ -174,6 +192,8 @@ def clean_timeline(tl):
                 val = None
             ev.append([round(max(0.0, min(7200.0, float(e[0]))), 2), e[1], val])
     out["events"] = ev
+    if isinstance(tl.get("inside"), list):   # which cards the speaker marked as inside jokes
+        out["inside"] = [int(i) for i in tl["inside"][:80] if isinstance(i, (int, float)) and not isinstance(i, bool) and 0 <= i < 500]
     return out
 
 
@@ -204,9 +224,16 @@ def score_preview(payload):
     if C.rate_limited("score_preview", 40, 3600):
         return C.fail("Lots of tries this hour. Sign up to keep going, or try again later.")
     payload = payload if isinstance(payload, dict) else {}
-    s = Scoring.score(payload.get("metrics"))
+    me = C.me()
+    s = Scoring.score(_plain(payload.get("metrics"), me))
     tl = clean_timeline(payload.get("timeline"))
-    return C.ok(score=_score_public(s), timeline=tl, moments=moments_for(C.me(), s["metrics"], tl), answers=Moments.answers(tl))
+    return C.ok(score=_score_public(s), timeline=tl, moments=moments_for(me, s["metrics"], tl), answers=Moments.answers(tl),
+                went=Moments.went_on(tl), cards=Moments.card_times(s["metrics"], tl))
+
+
+def _plain(metrics, me):
+    """The speaker's own choice decides, not the page: feedback on clarity and pace only (Scoring.MELODY left out)."""
+    return dict(metrics, plain=bool(prefs_of(me)["plain"])) if isinstance(metrics, dict) else metrics
 
 
 def moments_for(me, metrics, timeline):
@@ -229,7 +256,7 @@ def save_session(payload):
     if C.rate_limited("save_session", 60, 3600):
         return C.fail("That's a lot of sessions in one hour. Rest your voice and try again later.")
     p = _payload(payload)
-    s = Scoring.score(payload.get("metrics"))
+    s = Scoring.score(_plain(payload.get("metrics"), me))
     m = s["metrics"]
     if (m.get("secs") or 0) < 3:
         return C.fail("That was too short to save. Speak for at least a few seconds.")
@@ -300,8 +327,9 @@ def get_report(sid):
     d.update(parts=p, metrics=m, timeline=r["timeline"] or {}, reflection=r["reflection"] or "",
              band=content.band_for(r["confidence"], Scoring.talk_secs(r["metrics"] or {})),
              tips=Scoring.tips(p, m, f), strengths=Scoring.strengths(p), facts=f, mood=r["mood"],
-             reasons=Scoring.reasons(p, m, f), moments=moments_for(me, m, r["timeline"]), answers=Moments.answers(r["timeline"]))
-    d["fillers"] = prefs_of(me)["fillers_list"]
+             reasons=Scoring.reasons(p, m, f), moments=moments_for(me, m, r["timeline"]), answers=Moments.answers(r["timeline"]),
+             went=Moments.went_on(r["timeline"]), cards=Moments.card_times(m, r["timeline"]))
+    d["fillers"], d["my_words"] = prefs_of(me)["fillers_list"], prefs_of(me)["my_words"]
     same = _takes(r)
     earlier = list(reversed(same[:same.index(r)])) if r in same else []
     d["before"] = {"confidence": earlier[0]["confidence"], "parts": earlier[0]["parts"] or {}, "when": C.iso(earlier[0]["created"]),
@@ -318,7 +346,7 @@ def _takes(r):
     elif r["drill"]:
         q["drill"] = r["drill"]
     else:
-        q["kind"] = r["kind"]
+        q["kind"], q["title"] = r["kind"], r["title"]   # free talks with free talks, defences with defences
     return list(app_tables.sessions.search(tables.order_by("created", ascending=True), **q))
 
 
@@ -434,7 +462,7 @@ def progress_core(me, rows=None):
         earn("first", r)
         if i + 1 >= 10:
             earn("regular", r)
-        if (m.get("speak_secs") or 0) >= 60 and (m.get("fillers") or 0) + (m.get("word_fillers") or 0) == 0:
+        if (m.get("speak_secs") or 0) >= 60 and (m.get("fillers") or 0) == 0:
             earn("smooth", r)
         if (p.get("pauses") or 0) >= 90:
             earn("pause", r)
@@ -528,6 +556,7 @@ def get_home():
     if dated:
         d, r = min(dated, key=lambda x: x[0])
         big_day = dict(Talks.talk_dict(r, stats=False), readiness=Talks.readiness(r))
+        big_day["plan"] = Talks.plan(r)
     tips = [t for sec in content.HANDBOOK for t in sec["tips"]]
     tip = tips[C.now().date().toordinal() % len(tips)]
     return {"goal": me["goal"], "prefs": prefs_of(me), "level": core["level"], "xp": core["xp"], "streak": core["streak"],

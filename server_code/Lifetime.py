@@ -287,15 +287,37 @@ def user_from_ref(ref):
         return None
 
 
+CLUB = "club pack"   # how a club pack purchase is marked (the note column). It holds lifetime access too.
+
+
+def club_unlocked(user, s=None):
+    """May this person host as many club evenings as they like? True while the gate is off; admins always."""
+    s = s or settings()
+    if not gate_on(s) or C.is_admin(user):
+        return True
+    return user is not None and any((r["note"] or "").startswith(CLUB) and _active(r, s) for r in app_tables.lifetime_purchases.search(user=user))
+
+
+def club_price(user):
+    """The club pack; whoever already bought lifetime access pays only the difference."""
+    full, s = cfg("CLUB_PRICE", 69), settings()
+    paid = user is not None and gate_on(s) and any(r["status"] in ("held", "paid") and _active(r, s) for r in app_tables.lifetime_purchases.search(user=user))
+    return full - s["price"] if paid else full
+
+
 @anvil.server.callable(require_user=True)
-def lifetime_checkout():
-    """{url}: the Stripe Checkout page for lifetime access."""
+def lifetime_checkout(product=None):
+    """{url}: the Stripe Checkout page for lifetime access, or for the club pack (product="club")."""
     me = C.require_user()
     s = settings()
+    club = product == "club"
     if not gate_on(s):
         return C.fail("Everything is free right now, so there is nothing to buy.")
-    if unlocked(me, s):
+    if club and club_unlocked(me, s):
+        return C.fail("You already have the club pack.")
+    if not club and unlocked(me, s):
         return C.fail("You already have lifetime access.")
+    price, what = (club_price(me), "club pack") if club else (s["price"], "lifetime access")
     origin = (anvil.server.get_app_origin() or "").rstrip("/")
     fields = [("mode", "payment"),
               ("success_url", origin + "/#lifetime/{CHECKOUT_SESSION_ID}"),
@@ -305,15 +327,16 @@ def lifetime_checkout():
               ("payment_method_types[0]", "card"),
               ("line_items[0][quantity]", "1"),
               ("line_items[0][price_data][currency]", s["currency"]),
-              ("line_items[0][price_data][unit_amount]", str(int(round(float(s["price"]) * 100)))),
-              ("line_items[0][price_data][product_data][name]", "%s: lifetime access" % app_name()),
+              ("line_items[0][price_data][unit_amount]", str(int(round(float(price) * 100)))),
+              ("line_items[0][price_data][product_data][name]", "%s: %s" % (app_name(), what)),
               ("line_items[0][price_data][product_data][description]",
-               "One payment, every paid feature, for the life of the product."),
+               "One payment: as many club evenings as you like, and lifetime access for you." if club else "One payment, every paid feature, for the life of the product."),
               ("payment_intent_data[capture_method]", s["capture"]),
-              ("payment_intent_data[description]", "%s lifetime access" % app_name()),
+              ("payment_intent_data[description]", "%s %s" % (app_name(), what)),
               ("payment_intent_data[metadata][lifetime]", "1"),
               ("payment_intent_data[metadata][user]", user_ref(me)),
               ("metadata[lifetime]", "1"),
+              ("metadata[product]", "club" if club else ""),
               ("allow_promotion_codes", "true")]
     try:
         r = _stripe("checkout/sessions", fields)
@@ -356,7 +379,8 @@ def _record(session, pi):
     return _save_once(sid, status, dict(
         user=user, email=email, status=status, amount=amount, currency=C.text(session.get("currency"), 8).upper(),
         session=sid, payment_intent=C.text((pi or {}).get("id") or session.get("payment_intent"), 120) or None,
-        created=C.now(), updated=C.now(), note=None))
+        created=C.now(), updated=C.now(),
+        note=CLUB if (session.get("metadata") or {}).get("product") == "club" else None))
 
 
 @anvil.server.callable

@@ -1,0 +1,17 @@
+<anvil-form layout="MrBigStage.Layouts.Shell">
+  <anvil-block slot="content">
+    <div class="ui-wrap"><div class="pp">
+      <p class="pp-back"><a class="ui-btn ghost sm" href="#home"><i class="ic ic-back"></i>Backstage</a></p>
+      <anvil-component type="Label" name="title" prop:role='["page-title"]'></anvil-component>
+      <div anvil:name="body">
+        <anvil-component type="Label" name="lead" prop:role='["pp-lead"]'></anvil-component>
+        <div class="pl-date"><label class="ui-field"><span>The day you speak</span><anvil-component type="DatePicker" name="date_box" prop:placeholder="Pick a day" prop:format="D MMM YYYY"></anvil-component></label><anvil-component type="Button" name="clear_button" prop:text="No date" prop:role='["btn", "btn-ghost"]'></anvil-component></div>
+        <anvil-component type="RepeatingPanel" name="plan_panel" prop:item_template="MrBigStage.Items.PlanRow"></anvil-component>
+        <div anvil:name="after">
+          <p class="fine-print">The plan is worked out again each time you open it, from what you have done and the days that are left. Skipped a day? Nothing to catch up on.</p>
+          <div class="ui-row"><anvil-component type="Button" name="ics_button" prop:text="Save as a calendar file" prop:role='["btn", "ic-calendar"]'></anvil-component><a class="ui-btn ghost" anvil:name="back" href="#talks"><i class="ic ic-edit"></i>Edit the talk</a></div>
+        </div>
+      </div>
+    </div></div>
+  </anvil-block>
+</anvil-form>

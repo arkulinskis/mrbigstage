@@ -25,7 +25,8 @@ class PickStage(PickStageTemplate):
                                       " · practised " + state.plural(t["practiced"], "time") if t.get("practiced") else "")}
             for t in talks]
         more = [{"go": "stage/drill:topics", "icon": "dice", "title": "Surprise topic", "sub": "Two minutes on a random question"},
-                {"go": "stage/free", "icon": "sparkle", "title": "Free talk", "sub": "No cards, no topic, just the room"}]
+                {"go": "stage/free", "icon": "sparkle", "title": "Free talk", "sub": "No cards, no topic, just the room"},
+                {"go": "defence", "icon": "chat", "title": "Thesis defence", "sub": "Three examiners ask about your abstract"}]
         if me:
             more.append({"go": "talks/new", "icon": "plus", "title": "Write a new talk", "sub": "Start from a template or your own script"})
         else:

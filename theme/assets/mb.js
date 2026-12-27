@@ -477,12 +477,14 @@
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   MB.Transcript = {
     supported: !!SR,
-    start: function (fillerList, now) {   // now() = seconds of the run, so every phrase knows when it was said
+    start: function (fillerList, now, opt) {   // now() = seconds of the run, so every phrase knows when it was said
       if (!SR) return null;
+      opt = opt || {};   // own: the speaker's names and terms, never counted as fillers. lang: which accent of the language to listen for
       var words = fillerList.split(',').map(function (w) { return w.trim().toLowerCase(); }).filter(Boolean)
         .sort(function (a, b) { return b.length - a.length; });
       var T = { text: '', words: 0, fillers: 0, byWord: {}, alive: true, rec: null, parts: [], error: null, now: now || null, last: 0, fails: 0, held: false };
       function count(chunk) {
+        if (opt.own && MB.Prep) chunk = MB.Prep.ownWords(chunk, opt.own).map(function (x) { return x[1] ? ' ' : x[0]; }).join('');
         var s = ' ' + chunk.toLowerCase().replace(/[^\p{L}' ]+/gu, ' ').replace(/\s+/g, ' ') + ' ';
         T.words += s.trim() ? s.trim().split(' ').length : 0;
         words.forEach(function (w) {
@@ -493,7 +495,7 @@
       function go() {
         try {
           var r = new SR(); T.rec = r;
-          r.continuous = true; r.interimResults = false; r.lang = navigator.language || 'en-US';
+          r.continuous = true; r.interimResults = false; r.lang = opt.lang || navigator.language || 'en-US';
           r.onresult = function (e) {
             for (var i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) { var c = e.results[i][0].transcript.trim(), at = T.now ? T.now() : 0; if (!c || T.held) continue; T.text += c + ' '; count(c); T.parts.push([Math.round(T.last * 10) / 10, Math.round(at * 10) / 10, c]); T.last = at; }
           };
@@ -551,13 +553,16 @@
           .then(function () { return tx('readonly', function (st) { return st.getAll(); }); })
           .then(function (all) {
             all.sort(function (a, b) { return b.at - a.at; });
-            var old = all.slice(KEEP);
+            var first = {}, sets = 0;   // the first take of a talk stays too (up to 8 talks), or there would be no "before" to compare with
+            all.slice().reverse().forEach(function (o) { var k = o.blob && o.meta && o.meta.set; if (k && !first[k] && sets < 8) { first[k] = o.id; sets++; } });
+            var old = all.slice(KEEP).filter(function (o) { return first[o.meta && o.meta.set] !== o.id; });
             if (old.length) return tx('readwrite', function (st) { old.forEach(function (o) { st.delete(o.id); }); });
           }).then(function () { return { ok: true }; }, function (e) { return { ok: false, full: !!e && e.name === 'QuotaExceededError', error: String(e && e.message || e) }; });
       },
       get: function (id) { return tx('readonly', function (st) { return st.get(id); }).catch(function () { return null; }); },
       del: function (id) { return tx('readwrite', function (st) { st.delete(id); }).catch(function () {}); },
-      clear: function () { return tx('readwrite', function (st) { st.clear(); }).catch(function () {}); },
+      clear: function () { return tx('readwrite', function (st) { st.clear(); }); },   // rejects when nothing was deleted: never say "deleted" when it wasn't
+      list: function () { return tx('readonly', function (st) { return st.getAll(); }).then(function (all) { return (all || []).filter(function (x) { return x.blob; }).sort(function (a, b) { return a.at - b.at; }); }, function () { return []; }); },
       count: function () { return tx('readonly', function (st) { return st.count(); }).catch(function () { return 0; }); },
       rename: function (from, to) {
         return MB.Tapes.get(from).then(function (r) { if (r) return MB.Tapes.put(to, r.blob, r.meta, r.words).then(function () { return MB.Tapes.del(from); }); });
@@ -601,6 +606,8 @@
         });
       },
       drop: function (id) { return tx('readwrite', function (r, b) { r.delete(id); b.delete(range(id)); }).catch(function (e) { console.warn('draft not removed', e); }); },
+      clear: function () { return tx('readwrite', function (r, b) { r.clear(); b.clear(); }); },
+      count: function () { return tx('readonly', function (r) { return r.count(); }).catch(function () { return 0; }); },
       /* runs of this person that were never saved; the one still going on in another tab (written < 20 s ago) is left alone */
       waiting: function (who) {
         return tx('readonly', function (r) { return r.getAll(); }).then(function (all) {
@@ -682,10 +689,9 @@
       var x = X(e[0]).toFixed(1);
       if (e[1] === 'pause') o += '<rect x="' + x + '" y="20" width="' + Math.max(1.5, (e[2] || 0.5) / secs * (W - 44)).toFixed(1) + '" height="100" fill="var(--c-good)" opacity="' + ((e[2] || 0) >= 3 ? '.5' : '.22') + '"/>';
       else if (e[1] === 'filler') o += '<circle cx="' + x + '" cy="12" r="4.5" fill="var(--c-brand)"><title>Hesitation at ' + MB.fmtSecs(e[0]) + '</title></circle>';
-      else if (e[1] === 'uptalk') o += '<path d="M' + x + ' 136 l-4 6 h8z" fill="var(--c-accent)"><title>Rising ending</title></path>';
       else if (e[1] === 'trail') o += '<path d="M' + x + ' 142 l-4 -6 h8z" fill="var(--c-muted)"><title>Trailing off</title></path>';
       else if (e[1] === 'card') o += '<line x1="' + x + '" x2="' + x + '" y1="20" y2="202" stroke="var(--c-ink)" stroke-dasharray="2 3" opacity=".35"/>';
-      else if (e[1] === 'distract') o += '<text x="' + x + '" y="134" text-anchor="middle">⚡</text>';
+      else if (e[1] === 'distract') o += '<text x="' + x + '" y="134" text-anchor="middle" font-weight="800">!</text>';
       else if (e[1] === 'q') o += '<text x="' + x + '" y="134" text-anchor="middle" fill="var(--c-brand)">?</text>';
     });
     // gaze strip
@@ -703,7 +709,7 @@
   MB.timelineLegend = function (hasGaze) {
     return '<div class="mb-legend"><span><i style="background:var(--c-accent);opacity:.6"></i>Loudness</span><span><i style="background:var(--c-brand)"></i>Pitch (melody)</span>' +
       '<span><i style="background:var(--c-ink)"></i>Pace (green band = 130–165 wpm)</span><span><i style="background:var(--c-good);opacity:.5"></i>Pauses</span>' +
-      '<span><i style="background:var(--c-brand);border-radius:50%"></i>Hesitation</span><span>▲ rising ending</span><span>┆ card</span>' +
+      '<span><i style="background:var(--c-brand);border-radius:50%"></i>Hesitation</span><span>┆ card or slide</span><span>! something went wrong</span>' +
       (hasGaze ? '<span><i style="background:#5b8def"></i>Left</span><span><i style="background:var(--c-good)"></i>Centre</span><span><i style="background:#b46bdf"></i>Right</span><span><i style="background:var(--c-faint)"></i>Notes</span><span><i style="background:var(--c-brand)"></i>Back turned</span>' : '') + '</div>';
   };
 

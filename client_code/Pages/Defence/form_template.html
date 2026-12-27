@@ -1,0 +1,22 @@
+<anvil-form layout="MrBigStage.Layouts.Shell">
+  <anvil-block slot="content">
+    <div class="ui-wrap"><div class="pp">
+      <h1>Face the panel before the day</h1>
+      <p class="pp-lead">Paste your abstract. Three examiners ask about your own sentences, in English or French.</p>
+      <div class="df-box"><label class="ui-field"><span>Your abstract</span><anvil-component type="TextArea" name="abstract_box" prop:placeholder="Paste it here. It stays in this browser."></anvil-component></label></div>
+      <div class="df-opts">
+        <label class="ui-field wide"><span>Title (optional)</span><anvil-component type="TextBox" name="title_box"></anvil-component></label>
+        <label class="ui-field"><span>Language</span><anvil-component type="DropDown" name="lang_box"></anvil-component></label>
+        <label class="ui-field"><span>Questions</span><anvil-component type="DropDown" name="count_box"></anvil-component></label>
+        <label class="ui-field"><span>When they start</span><anvil-component type="DropDown" name="minutes_box"></anvil-component></label>
+      </div>
+      <div class="ui-row"><anvil-component type="Button" name="make_button" prop:text="Make the questions" prop:role='["btn", "btn-primary", "btn-lg", "ic-chat"]'></anvil-component><anvil-component type="Button" name="example_button" prop:text="Show me an example" prop:role='["btn", "btn-ghost", "btn-lg"]'></anvil-component></div>
+      <div anvil:name="panel_part">
+        <h2 anvil:dom-node="panel_top">What they may ask</h2>
+        <anvil-component type="RepeatingPanel" name="questions_panel" prop:item_template="MrBigStage.Items.DefenceQ"></anvil-component>
+        <div class="ui-row"><anvil-component type="Button" name="face_button" prop:text="Face the panel" prop:role='["btn", "btn-primary", "btn-lg", "ic-mic"]'></anvil-component><anvil-component type="Button" name="forget_button" prop:text="Delete these questions" prop:role='["btn", "btn-ghost", "ic-trash"]'></anvil-component></div>
+      </div>
+      <p class="fine-print">The questions come from fixed rules that look for words such as "we found" or "however", so some will miss. The app hears how you answer (how fast you start, how long you speak). It can't tell whether an answer is right, and it doesn't try.</p>
+    </div></div>
+  </anvil-block>
+</anvil-form>

@@ -1,0 +1,20 @@
+<anvil-form layout="MrBigStage.Layouts.Shell">
+  <anvil-block slot="content">
+    <div class="ui-wrap"><div class="pp">
+      <h1>Club evening</h1>
+      <p class="pp-lead">Running order, timing lights and written feedback on one screen. Members join with a code and a first name, no account.</p>
+      <h2>Have a code?</h2>
+      <div class="cb-add"><label class="ui-field"><span>Code from your host</span><anvil-component type="TextBox" name="code_box" prop:placeholder="8 letters and numbers"></anvil-component></label><anvil-component type="Button" name="join_button" prop:text="Join" prop:role='["btn", "btn-primary"]'></anvil-component></div>
+      <div anvil:name="guest_part"><h2>Run one</h2><p>The person who runs the evening needs a free account.</p><a class="ui-btn" href="#auth/signup">Create an account</a></div>
+      <div anvil:name="host_part">
+        <div anvil:name="start_part"><h2>Run one</h2>
+          <div class="cb-add"><label class="ui-field"><span>Name of the evening</span><anvil-component type="TextBox" name="name_box" prop:placeholder="Thursday club"></anvil-component></label><label class="ui-field"><span>Day</span><anvil-component type="DatePicker" name="date_box" prop:format="D MMM YYYY"></anvil-component></label><anvil-component type="Button" name="start_button" prop:text="Start" prop:role='["btn", "btn-primary"]'></anvil-component></div></div>
+        <div anvil:name="offer_part"><h2>For every week</h2><anvil-component type="Label" name="price" prop:role='["cb-who"]'></anvil-component><anvil-component type="Label" name="offer_text"></anvil-component><anvil-component type="Button" name="buy_button" prop:text="Get the club pack" prop:role='["btn"]'></anvil-component></div>
+        <h2>Your evenings</h2>
+        <anvil-component type="RepeatingPanel" name="evenings_panel" prop:item_template="MrBigStage.Items.ClubRow"></anvil-component>
+        <p class="muted" anvil:name="none">None open. An evening shows here until it is deleted.</p>
+      </div>
+      <p class="fine-print">Everything from an evening is deleted 14 days after it. Feedback can be read only by the person who gave that speech. MrBigStage isn't connected to Toastmasters International or any other club organisation.</p>
+    </div></div>
+  </anvil-block>
+</anvil-form>

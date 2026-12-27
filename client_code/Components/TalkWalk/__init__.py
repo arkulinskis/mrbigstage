@@ -13,8 +13,8 @@ class TalkWalk(TalkWalkTemplate):
         self._engine, self._run = None, None
         super().__init__(**properties)
 
-    def load(self, timeline, moments, tape_id=None, src=None, title="", fillers="", second=None):
-        self._run = {"timeline": timeline or {}, "moments": moments or [], "id": tape_id, "src": src, "title": title, "fillers": fillers, "second": second}
+    def load(self, timeline, moments, tape_id=None, src=None, title="", fillers="", second=None, own=""):
+        self._run = {"timeline": timeline or {}, "moments": moments or [], "id": tape_id, "src": src, "title": title, "fillers": fillers, "second": second, "own": own}
         self.dom_nodes["eyes_key"].hidden = not (timeline or {}).get("gaze")
         self._mount()
 

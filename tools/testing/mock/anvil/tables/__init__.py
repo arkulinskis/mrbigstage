@@ -227,6 +227,10 @@ def Transaction(relaxed=False):
     return _Tx()
 
 
+class TransactionConflict(Exception):
+    pass
+
+
 def in_transaction(f=None, relaxed=False):
     """@in_transaction and @in_transaction(relaxed=True)."""
     if f is None:

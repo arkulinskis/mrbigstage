@@ -1,0 +1,48 @@
+<anvil-form layout="MrBigStage.Layouts.Shell">
+  <anvil-block slot="content">
+    <div class="ui-wrap">
+      <div class="ui-empty" anvil:name="missing"><i class="ic ic-users"></i><h1>This page isn't open</h1><p>Check the code with your host. Evenings are deleted 14 days after they happen, and feedback opens only with the speaker's own link.</p><a class="ui-btn primary" href="#club">Type a code</a></div>
+      <div class="pp" anvil:name="mine_part">
+        <p class="pp-back"><a class="ui-btn ghost sm" anvil:name="mine_back" href="#club"><i class="ic ic-back"></i>The evening</a></p>
+        <anvil-component type="Label" name="mine_title" prop:role='["page-title"]'></anvil-component><anvil-component type="Label" name="mine_lead" prop:role='["pp-lead"]'></anvil-component>
+        <anvil-component type="RepeatingPanel" name="notes_panel" prop:item_template="MrBigStage.Items.ClubNote"></anvil-component>
+        <p anvil:name="no_notes">Nothing yet. Come back after your speech.</p>
+        <div class="ui-row"><anvil-component type="Button" name="key_button" prop:text="Copy my private link" prop:role='["btn", "ic-copy"]'></anvil-component></div>
+        <p class="fine-print">Only this device can open this page, unless you copy the private link.</p>
+      </div>
+      <div anvil:name="body">
+        <div anvil:dom-node="light"></div>
+        <div class="cb-head">
+          <div><anvil-component type="Label" name="name" prop:role='["page-title"]'></anvil-component><anvil-component type="Label" name="when" prop:role='["fine-print"]'></anvil-component></div>
+          <div><p class="cb-code" anvil:dom-node="code" aria-label="Code"></p><p class="fine-print" anvil:dom-node="share" hidden></p><div class="ui-row"><anvil-component type="Button" name="copy_button" prop:text="Copy the link" prop:role='["btn", "btn-sm", "ic-copy"]'></anvil-component><anvil-component type="Button" name="refresh_button" prop:text="Refresh" prop:role='["btn", "btn-ghost", "btn-sm", "ic-refresh"]'></anvil-component></div></div>
+        </div>
+        <div class="ui-card" anvil:name="write_part"><div class="ui-stack" anvil:dom-node="write_top">
+          <anvil-component type="Label" name="write_title" prop:role='["sec-title"]'></anvil-component>
+          <label class="ui-field"><span>What worked</span><anvil-component type="TextArea" name="strong_box" prop:height="80"></anvil-component></label>
+          <label class="ui-field"><span>One thing to try next time</span><anvil-component type="TextArea" name="better_box" prop:height="80"></anvil-component></label>
+          <label class="ui-field"><span>Your first name (optional)</span><anvil-component type="TextBox" name="from_box"></anvil-component></label>
+          <div class="ui-row"><anvil-component type="Button" name="send_button" prop:text="Send to the speaker" prop:role='["btn", "btn-primary"]'></anvil-component><anvil-component type="Button" name="cancel_button" prop:text="Cancel" prop:role='["btn", "btn-ghost"]'></anvil-component></div>
+          <p class="fine-print">Only the speaker can read this. The host sees how many notes there are, not what they say.</p>
+        </div></div>
+        <div class="cb-two">
+          <section>
+            <h2>Running order</h2>
+            <anvil-component type="RepeatingPanel" name="order_panel" prop:item_template="MrBigStage.Items.ClubSpeech"></anvil-component>
+            <p class="muted" anvil:name="nobody">Nobody yet. Add the first speaker.</p>
+          </section>
+          <aside>
+            <h2>Add a speaker</h2>
+            <label class="ui-field"><span>First name</span><anvil-component type="TextBox" name="who_box"></anvil-component></label>
+            <label class="ui-field"><span>Title (optional)</span><anvil-component type="TextBox" name="title_box"></anvil-component></label>
+            <label class="ui-field"><span>Kind</span><anvil-component type="DropDown" name="kind_box"></anvil-component></label>
+            <anvil-component type="CheckBox" name="me_check" prop:text="This is me: open my feedback on this device"></anvil-component>
+            <anvil-component type="Button" name="add_button" prop:text="Add" prop:role='["btn", "btn-primary"]'></anvil-component>
+            <div anvil:name="roles_read"><h2>Who does what</h2><anvil-component type="Label" name="roles_text"></anvil-component></div>
+            <div anvil:name="host_part"><h2>Who does what</h2><anvil-component type="RepeatingPanel" name="roles_panel" prop:item_template="MrBigStage.Items.ClubRole"></anvil-component><anvil-component type="Button" name="roles_button" prop:text="Save roles" prop:role='["btn", "btn-sm"]'></anvil-component></div>
+          </aside>
+        </div>
+        <div anvil:name="host_foot"><p class="fine-print">Members open the link or type the code at #club. MrBigStage isn't connected to Toastmasters International or any other club organisation.</p><anvil-component type="Button" name="delete_button" prop:text="Delete this evening now" prop:role='["btn", "btn-danger", "ic-trash"]'></anvil-component></div>
+      </div>
+    </div>
+  </anvil-block>
+</anvil-form>

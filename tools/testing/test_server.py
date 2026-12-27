@@ -339,6 +339,111 @@ bad(call("set_goal", "world domination"))
 ok(call("set_goal", "interview"))
 assert call("get_home")["goal"] == "interview"
 
+# ---------------------------------------------------------------------------------- countdown plan
+as_user(None)
+assert denied("get_plan", "x") and denied("set_talk_date", "x", "2030-01-01")
+as_user(ana)
+tk = ok(call("new_talk_from_template", "toast"))["talk"]
+assert ok(call("get_plan", tk["id"]))["plan"] == []
+today = now.date()
+for days in (0, 1, 2, 5, 12, 60):
+    pl = ok(call("set_talk_date", tk["id"], (today + dt.timedelta(days=days)).isoformat()))["plan"]
+    assert pl[-1]["key"] == "day" and pl[-1]["day"] == days, pl
+    if days:
+        assert pl[-2]["key"] == "easy" and pl[-2]["day"] == days - 1
+    assert len({p["day"] for p in pl}) == len(pl) and [p["day"] for p in pl] == sorted(p["day"] for p in pl) and len(pl) <= 10
+bad(call("set_talk_date", tk["id"], (today - dt.timedelta(days=3)).isoformat()))
+bad(call("set_talk_date", tk["id"], "soon"))
+as_user(bob)
+bad(call("get_plan", tk["id"]))
+bad(call("set_talk_date", tk["id"], None))
+as_user(ana)
+assert ok(call("set_talk_date", tk["id"], None))["plan"] == []
+cards = [{"text": "Remember when we got lost?", "slide": "", "inside": True}, {"text": "To the two of you.", "inside": "yes"}]
+sv = ok(call("save_talk", tk["id"], {"title": "Toast", "occasion": "toast", "venue": "wedding", "target_min": 3, "cards": cards}))["talk"]
+assert sv["cards"][0].get("inside") is True and "inside" not in sv["cards"][1]
+ok(call("delete_talk", tk["id"]))
+
+# ---------------------------------------------------------------------------------- accent-friendly: own words, plain coaching
+sp = ok(call("save_prefs", {"my_words": "Nguyen, Siobhan", "speech_lang": "en-IN", "plain": True, "trouble": "mild"}))["prefs"]
+assert sp["my_words"].startswith("Nguyen") and sp["speech_lang"] == "en-IN" and sp["plain"] is True and sp["trouble"] == "mild"
+assert ok(call("save_prefs", {"speech_lang": "<b>", "trouble": "cruel"}))["prefs"]["speech_lang"] == "en-IN"
+mx = {"secs": 60, "talk_secs": 60, "span_secs": 58, "speak_secs": 45, "syllables": 200, "pauses": 5, "pause_long": 1, "pause_mean": 1, "fillers": 1, "vol_snr": 18, "pitch_med": 150, "pitch_std": 0.4, "monotone_share": 0.9, "phrases": 10, "uptalk": 0, "trail": 1, "jitter": 2.5, "shimmer": 6}
+flat = call("score_preview", {"kind": "free", "title": "x", "metrics": dict(mx)})["score"]
+assert flat["parts"].get("expression") is None, "plain coaching never scores melody"
+ok(call("save_prefs", {"plain": False, "trouble": "off"}))
+one, two = (call("score_preview", {"kind": "free", "title": "x", "metrics": dict(mx, uptalk=u)})["score"] for u in (0, 10))
+assert one["parts"] == two["parts"], "a rising sentence is a way of speaking, not a mistake"
+wf = call("score_preview", {"kind": "free", "title": "x", "metrics": dict(mx, word_fillers=40, words=50)})["score"]
+assert wf["confidence"] == one["confidence"], "recognised words never touch the score"
+
+# ---------------------------------------------------------------------------------- slides, mishaps
+tl = {"step": 0.5, "vol": [20] * 120, "rate": [2] * 120, "pitch": [150] * 120, "events": [[0, "card", 0], [20, "card", 1], [25, "distract", "phone"], [29.5, "went", "phone|1.2"], [40, "card", 2], [50, "distract", "evil<script>"]]}
+g = call("score_preview", {"kind": "free", "title": "x", "metrics": dict(mx, cards=3), "timeline": tl})
+assert [c["secs"] for c in g["cards"]] == [20, 20, 20] and len(g["went"]) == 1 and g["went"][0]["kind"] == "phone" and "1.2" in g["went"][0]["say"], g["went"]
+for junk in (None, [], {"events": [None, [1], ["a", "distract", {}]], "vol": "x"}, {"events": [[1e9, "card", 1e9]]}):
+    call("score_preview", {"kind": "free", "title": "x", "metrics": dict(mx), "timeline": junk})
+
+# ---------------------------------------------------------------------------------- club evenings
+as_user(None)
+assert all(denied(f, *a) for f, a in (("club_mine", ()), ("club_start", ("x",)), ("club_roles", ("x", [])), ("club_time", ("x", "y", 1)), ("club_afresh", ("x", "y")), ("club_remove", ("x", "y")), ("club_delete", ("x",))))
+as_user(ana)
+bad(call("club_start", "", None))
+bad(call("club_start", "Old", "2020-01-01"))
+c1 = ok(call("club_start", "Thursday", None))["code"]
+as_user(bob)
+c2 = ok(call("club_start", "Other club", None))["code"]
+assert c1 != c2 and len(c1) == 8 and [e["code"] for e in ok(call("club_mine"))["evenings"]] == [c2]
+as_user(None)
+bad(call("club_open", "AAAAAAAA"))
+for junk in (None, {}, 5, "", c1[:7]):
+    bad(call("club_open", junk))
+ev = ok(call("club_open", c1.lower()[:4] + " " + c1[4:]))["evening"]
+assert ev["host"] is False and "email" not in json.dumps(ev) and "ana" not in json.dumps(ev).lower()
+a1 = ok(call("club_add", c1, "Mo mo@example.com", "Bees", "speech", True))
+assert a1["key"] and "@" not in a1["evening"]["speeches"][0]["who"] and a1["key"] not in json.dumps(a1["evening"])
+a2 = ok(call("club_add", c1, "Li", "", "nonsense", False))
+assert a2["key"] is None and a2["evening"]["speeches"][1]["kind"] == "speech"
+bad(call("club_add", c1, " ", "", "speech"))
+bad(call("club_feedback", c1, a1["id"], "Li", " ", ""))
+ok(call("club_feedback", c1, a1["id"], "Li", "Great pause", "Louder at the end"))
+ok(call("club_feedback", c1, a2["id"], "Mo", "SECRET", ""))
+bad(call("club_feedback", c2, a1["id"], "Li", "cross club", ""))   # a speech belongs to its own evening
+rd = ok(call("club_read", c1, a1["id"], a1["key"]))
+assert len(rd["notes"]) == 1 and "SECRET" not in json.dumps(rd)
+for k in ("", None, "x", {}, a1["key"][:-1], "é"):
+    bad(call("club_read", c1, a1["id"], k))
+bad(call("club_read", c2, a1["id"], a1["key"]))
+bad(call("club_read", c1, a2["id"], a1["key"]))
+bad(call("club_claim", c1, a1["id"]))                               # already the speaker's
+k2 = ok(call("club_claim", c1, a2["id"]))["key"]
+bad(call("club_claim", c1, a2["id"]))
+assert ok(call("club_read", c1, a2["id"], k2))["notes"][0]["strong"] == "SECRET"
+as_user(bob)                                                        # another club's host is a stranger here
+for f, a in (("club_roles", (c1, [])), ("club_time", (c1, a1["id"], 5)), ("club_afresh", (c1, a1["id"])), ("club_remove", (c1, a1["id"])), ("club_delete", (c1,)), ("club_remove", (c2, a1["id"]))):
+    bad(call(f, *a), f)
+as_user(ana)
+he = ok(call("club_open", c1))["evening"]
+assert he["host"] and "SECRET" not in json.dumps(he) and k2 not in json.dumps(he) and he["speeches"][0]["notes"] == 1
+assert ok(call("club_time", c1, a1["id"], 372.44))["evening"]["speeches"][0]["seconds"] == 372.4
+bad(call("club_time", c1, a1["id"], "long"))
+bad(call("club_time", c1, a1["id"], True))
+assert ok(call("club_roles", c1, [{"role": "Keeps time", "who": "Li"}, 5, {"role": ""}]))["evening"]["roles"] == [{"role": "Keeps time", "who": "Li"}]
+ok(call("club_afresh", c1, a2["id"]))
+as_user(None)
+bad(call("club_read", c1, a2["id"], k2))
+assert ok(call("club_read", c1, a2["id"], ok(call("club_claim", c1, a2["id"]))["key"]))["notes"] == [], "starting afresh deletes what was written"
+as_user(ana)
+ok(call("club_remove", c1, a2["id"]))
+assert len(T.club_speeches.search(evening=T.club_evenings.get(code=c1))) == 1
+T.club_evenings.get(code=c1)["expires"] = now - dt.timedelta(minutes=1)   # its time is up
+as_user(None)
+bad(call("club_open", c1))
+assert T.club_evenings.get(code=c1) is None and len(T.club_speeches.search()) == 0 and len(T.club_notes.search()) == 0
+as_user(bob)
+ok(call("club_delete", c2))
+assert len(T.club_evenings.search()) == 0
+
 # ---------------------------------------------------------------------------------- admin stage stats
 as_user(ana)
 assert denied("admin_stage_stats")
@@ -359,7 +464,8 @@ if "legal_server" in M:
 
 # ---------------------------------------------------------------------------------- every callable is covered by a permission check
 # A callable that changes data without require_user / a C.require_* check is a security hole. List the public ones here.
-PUBLIC = {"log_client_error", "session_ping", "get_me", "submit_feedback", "legal_state", "legal_accept", "get_content", "get_stage", "score_preview", "stage_stats", "get_ladder", "lifetime_status", "lifetime_confirm"}
+PUBLIC = {"log_client_error", "session_ping", "get_me", "submit_feedback", "legal_state", "legal_accept", "get_content", "get_stage", "score_preview", "stage_stats", "get_ladder", "lifetime_status", "lifetime_confirm",
+          "club_open", "club_add", "club_claim", "club_feedback", "club_read"}   # club: the code opens the evening, the speaker's key opens their feedback
 for name, (f, need) in sorted(anvil.server.CALLABLES.items()):
     if name in PUBLIC:
         continue

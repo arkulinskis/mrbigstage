@@ -37,6 +37,11 @@
           <label class="ui-field"><span>Notes on stage</span><anvil-component type="DropDown" name="prompter_box"></anvil-component></label>
           <label class="ui-field"><span>Live coach</span><anvil-component type="DropDown" name="coach_box"></anvil-component></label>
         </div>
+        <h4 class="pf-sub">Your accent is not a fault</h4>
+        <p class="muted small">Every voice has one, and no score here looks at it. Scores never use recognised words.</p>
+        <anvil-component type="CheckBox" name="plain_box" prop:text="Coach me on clarity and pace only (leaves melody and steadiness out of the score: they differ between languages)"></anvil-component>
+        <label class="ui-field"><span>My own words <em>(names and terms the transcript must get right, separated by commas)</em></span><anvil-component type="TextBox" name="words_box" prop:placeholder="Siobhán, Nguyen, kubernetes"></anvil-component></label>
+        <label class="ui-field"><span>The transcript listens for</span><anvil-component type="DropDown" name="lang_box"></anvil-component></label>
         <label class="ui-field"><span>Filler words to count <em>(with the transcript on)</em></span><anvil-component type="TextBox" name="fillers_box"></anvil-component></label>
         <anvil-component type="CheckBox" name="record_box" prop:text="Record my voice so I can listen back (kept on this device only)"></anvil-component>
         <anvil-component type="CheckBox" name="transcript_box" prop:text="Transcript with filler words marked. While you talk, your browser sends the sound to its maker's speech service (Google for Chrome, Apple for Safari). The words stay on this device."></anvil-component>
@@ -44,8 +49,8 @@
       </div>
       <div class="ui-card ui-stack pf-block">
         <h3>Recordings on this device</h3>
-        <anvil-component type="Label" name="tapes_line" prop:text="Recordings of your voice stay in this browser and are never uploaded. This browser keeps the newest 12: download the ones that matter from their report." prop:role='["fine-print"]'></anvil-component>
-        <div><anvil-component type="Button" name="clear_tapes_button" prop:text="Delete all recordings" prop:role='["btn", "btn-danger", "ic-trash"]'></anvil-component></div>
+        <anvil-component type="Label" name="tapes_line" prop:text="Recordings of your voice stay in this browser and are never uploaded. It keeps the newest 12 and the first take of each talk: download the ones that matter from their report." prop:role='["fine-print"]'></anvil-component>
+        <div class="ui-row"><anvil-component type="Button" name="clear_tapes_button" prop:text="Delete all recordings" prop:role='["btn", "btn-danger", "ic-trash"]'></anvil-component><a class="ui-btn ghost" href="#voice">Everything this browser keeps</a></div>
       </div>
       <div class="ui-card pf-more">
         <div class="pf-links">

@@ -271,6 +271,7 @@
     var SCR = { redcircle: [9, 5.06, 0, 4.4, 7.2], arena: [20, 9, 0, 8, 6], lecture: [6, 2.4, -0.8, 2.0, 3.9], townhall: [5, 2.8, 0, 3.2, 3.9], wedding: [4, 2.25, 3, 2.6, 4.9], boardroom: [2.8, 1.6, 0, 1.6, 2.95], interview: [1.4, 0.9, -0.9, 1.7, 2.15] }[key];
     var screenMesh = mesh(new T.PlaneGeometry(SCR[0], SCR[1]), basic('#ffffff', { map: scr.tex }), SCR[2], SCR[3], SCR[4], 0, Math.PI);
     V.screen = screenMesh;
+    V.screenAt = { yaw: Math.atan2(SCR[2], -SCR[4]), pitch: Math.atan2(SCR[3] - look.eye, SCR[4]) };   // where to look to see it
     var sides = [];
     if (key === 'arena') [-14, 14].forEach(function (sx) { sides.push(mesh(new T.PlaneGeometry(9, 5.06), basic('#ffffff', { map: scr.tex }), sx, 7, 0.5, 0, sx < 0 ? -0.35 : 0.35)); });
     if (key === 'redcircle') {   // big red letters standing on the stage
@@ -279,7 +280,28 @@
       sign.ctx.fillText('BIG STAGE', 20, 135); sign.tex.needsUpdate = true;
       mesh(new T.PlaneGeometry(5.2, 1.3), basic('#ffffff', { map: sign.tex, transparent: true }), -4.6, 0.68, 4.6, 0, Math.PI - 0.5);
     }
+    /* a real slide (a canvas from MB.Deck), as large as it fits, black around it. Its own big texture keeps small print sharp. */
+    var pics = [], power = { on: true, now: 1 };
+    function screens() { return [screenMesh].concat(sides); }
+    function fit(c, img) {
+      var x = c.getContext('2d'), k = Math.min(c.width / img.width, c.height / img.height), w = img.width * k, h = img.height * k;
+      x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h);
+    }
+    V.setSlideImage = function (img) {
+      if (!img) return;
+      if (!pics.length) {
+        pics.push(MB.canvasTex(T, 2048, Math.round(2048 * SCR[1] / SCR[0])));
+        if (sides.length) pics.push(MB.canvasTex(T, 1280, 720));
+        pics.forEach(function (p) { p.tex.anisotropy = 8; disposables.push(p.tex); });
+      }
+      pics.forEach(function (p) { fit(p.canvas, img); p.tex.needsUpdate = true; });
+      screens().forEach(function (m, i) { m.material.map = pics[i && pics[1] ? 1 : 0].tex; m.material.needsUpdate = true; });
+    };
+    /* the projector goes dark or comes back over most of a second, never a flash or a flicker */
+    V.projector = function (on) { power.on = !!on; };
+    V.projectorOn = function () { return power.on; };
     V.setSlide = function (text, small) {
+      if (pics.length) screens().forEach(function (m) { if (m.material.map !== scr.tex) { m.material.map = scr.tex; m.material.needsUpdate = true; } });
       var c = scr.ctx, w = 1024, h = 576, chalk = key === 'lecture';
       c.fillStyle = chalk ? '#1f2b24' : '#0b0b0d'; c.fillRect(0, 0, w, h);
       if (!chalk) { c.fillStyle = '#e62b1e'; c.beginPath(); c.arc(70, 70, 18, 0, Math.PI * 2); c.fill(); }
@@ -420,6 +442,18 @@
       people.forEach(function (p) { if (p.mode === 'eng' && Math.random() < (strength || 0.5)) p.nod = -Math.random() * 0.5; });
     };
     crowd.cough = function () { var i = Math.floor(Math.random() * N), p = people[i]; p.nod = -0.1; p.lean = 0.25; return p; };
+    /* somebody's phone lights up and the people around them look: what a ringing phone looks like from the stage */
+    crowd.fuss = function (secs) {
+      var c = people.map(function (p, i) { return i; }).filter(function (i) { return !people[i].hidden && !people[i].stand && people[i].dist < 16; });
+      if (!c.length) return null;
+      var me = people[c[Math.floor(Math.random() * c.length)]], end = V.clock + (secs || 4);
+      me.phone = true; me.ty = 0; me.tp = 0.75; me.until = end;
+      people.forEach(function (p) {
+        var d = Math.hypot(p.x - me.x, p.z - me.z); if (p === me || d > 2.6 || p.raise) return;
+        var a = Math.atan2(me.x - p.x, me.z - p.z) - p.yaw; p.ty = Math.max(-1.3, Math.min(1.3, Math.atan2(Math.sin(a), Math.cos(a)))); p.tp = 0.1; p.phone = false; p.until = end - Math.random();
+      });
+      return me;
+    };
     crowd.pick = function (near) {  // someone visible, for Q&A or the lighthouse
       var c = people.map(function (p, i) { return [i, p]; }).filter(function (x) { return !x[1].hidden && (!near || x[1].dist < near); });
       return c.length ? c[Math.floor(Math.random() * c.length)][0] : 0;
@@ -464,8 +498,13 @@
     };
 
     var gazeCool = 0, lastEval = 0;
+    V.clock = 0;
     V.update = function (dt, t, info) {
-      info = info || {};
+      info = info || {}; V.clock = t;
+      if (power.now !== (power.on ? 1 : 0)) {
+        power.now = Math.max(0, Math.min(1, power.now + (power.on ? dt : -dt) / 0.8));
+        screens().forEach(function (m) { m.material.color.setScalar(0.03 + 0.97 * power.now); });
+      }
       // section attention (4 times a second)
       if (t - lastEval > 0.25) {
         var step = t - lastEval; lastEval = t;
@@ -559,6 +598,7 @@
       if (!AC) return A;
       var ctx = A.ctx = new AC();
       A.master = ctx.createGain(); A.master.gain.value = 0.8; A.master.connect(ctx.destination);
+      A.out = null; fx();
       A.white = noiseBuf(ctx, 2, false); A.brown = noiseBuf(ctx, 4, true);
       // murmur: brown noise through a voice-band filter, wobbling
       var src = ctx.createBufferSource(); src.buffer = A.brown; src.loop = true;
@@ -569,14 +609,19 @@
       if (ctx.state === 'suspended') ctx.resume();
       return A;
     };
+    /* the room's mishaps go through their own volume: `soft` halves it (mild), hush() ends them within a tenth of a second */
+    function fx() { A.out = A.ctx.createGain(); A.out.gain.value = A.soft ? 0.5 : 1; A.out.connect(A.master); return A.out; }
+    A.setSoft = function (on) { A.soft = !!on; if (A.out) A.out.gain.value = on ? 0.5 : 1; };
+    A.hush = function () { if (!A.ctx || !A.out) return; var old = A.out; old.gain.setTargetAtTime(0, A.ctx.currentTime, 0.025); setTimeout(function () { try { old.disconnect(); } catch (e) {} }, 200); fx(); };
     A.murmur = function (level, secs) { if (!A.ctx) return; var g = A.murmurGain.gain, now = A.ctx.currentTime; g.cancelScheduledValues(now); g.setTargetAtTime(level * 0.5, now, (secs || 1) / 3); };
-    function burst(at, dur, freq, q, gain, pan) {
+    function burst(at, dur, freq, q, gain, pan, out) {
+      out = out || A.master;
       var ctx = A.ctx, s = ctx.createBufferSource(); s.buffer = A.white;
       var f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
       var g = ctx.createGain(); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(gain, at + 0.004); g.gain.exponentialRampToValueAtTime(0.0008, at + dur);
       var p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
       s.connect(f); f.connect(g);
-      if (p) { p.pan.value = pan || 0; g.connect(p); p.connect(A.master); } else g.connect(A.master);
+      if (p) { p.pan.value = pan || 0; g.connect(p); p.connect(out); } else g.connect(out);
       s.start(at, Math.random() * 1.5, dur + 0.05);
     }
     A.applause = function (level, secs) {   // many short claps, swelling then fading
@@ -591,7 +636,7 @@
     A.cough = function (pan) {
       if (!A.ctx || !A.on) return;
       var now = A.ctx.currentTime;
-      burst(now, 0.22, 420 + Math.random() * 200, 1.2, 0.5, pan); burst(now + 0.28, 0.18, 380, 1.2, 0.35, pan);
+      burst(now, 0.22, 420 + Math.random() * 200, 1.2, 0.34, pan, A.out); burst(now + 0.28, 0.18, 380, 1.2, 0.26, pan, A.out);
     };
     A.phone = function () {
       if (!A.ctx || !A.on) return;
@@ -599,8 +644,8 @@
       for (var r = 0; r < 3; r++) for (var k = 0; k < 14; k++) {
         var o = ctx.createOscillator(), g = ctx.createGain(), at = now + r * 1.4 + k * 0.06;
         o.type = 'square'; o.frequency.value = k % 2 ? 1320 : 1560;
-        g.gain.setValueAtTime(0.03, at); g.gain.setValueAtTime(0, at + 0.055);
-        o.connect(g); g.connect(A.master); o.start(at); o.stop(at + 0.06);
+        g.gain.setValueAtTime(r === 0 ? 0.006 + 0.012 * k / 14 : 0.026, at); g.gain.setValueAtTime(0, at + 0.055);   // the first ring starts quietly
+        o.connect(g); g.connect(A.out); o.start(at); o.stop(at + 0.06);
       }
     };
     A.squeal = function () {
@@ -608,7 +653,7 @@
       var ctx = A.ctx, now = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
       o.frequency.setValueAtTime(2600, now); o.frequency.linearRampToValueAtTime(3100, now + 1.2);
       g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(0.06, now + 0.9); g.gain.linearRampToValueAtTime(0, now + 1.3);
-      o.connect(g); g.connect(A.master); o.start(now); o.stop(now + 1.4);
+      o.connect(g); g.connect(A.out); o.start(now); o.stop(now + 1.4);
     };
     A.chime = function (high) {
       if (!A.ctx) return;

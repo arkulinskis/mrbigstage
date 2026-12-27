@@ -210,7 +210,7 @@
         MB.Drafts.sound(d.id, d.type).then(function (blob) {
           return UI.api(me ? 'save_session' : 'score_preview', p).then(function (res) {
             var id = res.id || 'guest';
-            if (!me) sessionStorage.setItem('mb.guestReport', JSON.stringify({ score: res.score, timeline: res.timeline, moments: res.moments, answers: res.answers, payload: p }));
+            if (!me) sessionStorage.setItem('mb.guestReport', JSON.stringify({ score: res.score, timeline: res.timeline, moments: res.moments, answers: res.answers, went: res.went, cards: res.cards, payload: p }));
             var tape = blob ? MB.Tapes.put(id, blob, { title: p.title, when: d.at, run: d.id }, d.words) : d.who === 'guest' && me ?
               MB.Tapes.get('guest').then(function (r) { return r && r.meta && r.meta.run === d.id ? MB.Tapes.put(id, r.blob, r.meta, r.words) : { ok: true }; }) : Promise.resolve({ ok: true });
             return Promise.resolve(tape).then(function (r) {

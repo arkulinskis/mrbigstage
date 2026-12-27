@@ -78,6 +78,18 @@
             </div>
           </section>
         </div>
+        <div class="rp-two">
+          <section anvil:name="cards_part">
+            <anvil-component type="Label" name="cards_title" prop:role='["sec-title"]'></anvil-component>
+            <anvil-component type="RepeatingPanel" name="cards_panel" prop:item_template="MrBigStage.Items.CardTime" prop:role='["ct"]'></anvil-component>
+            <anvil-component type="Label" name="cards_note" prop:role='["fine-print"]'></anvil-component>
+          </section>
+          <section anvil:name="went_part">
+            <h2>When something went wrong</h2>
+            <anvil-component type="RepeatingPanel" name="went_panel" prop:item_template="MrBigStage.Items.WentRow"></anvil-component>
+            <p class="fine-print">Measured from the moment it happened to your next word, and your pace before and after. A pause here is fine: the room waits too.</p>
+          </section>
+        </div>
         <section class="rp-line-part" anvil:name="line_part">
           <h2>Second by second</h2>
           <div class="mb-tlwrap" tabindex="0" aria-label="Timeline (scrolls sideways)"><anvil-component type="MrBigStage.Components.Chart" name="timeline"></anvil-component></div>

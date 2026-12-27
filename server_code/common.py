@@ -11,6 +11,7 @@ import re
 
 import anvil.server
 import anvil.users
+import anvil.tables as tables
 from anvil.tables import app_tables
 
 
@@ -83,6 +84,8 @@ def row_by_id(table, row_id):
         return None
     try:
         return table.get_by_id(row_id)
+    except tables.TransactionConflict:
+        raise   # inside a transaction Anvil runs the whole thing again: swallowing it would lose the save
     except Exception:
         return None
 

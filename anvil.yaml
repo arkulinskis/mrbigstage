@@ -16,6 +16,142 @@ db_schema:
     indexes: []
     server: full
     title: App settings
+  club_evenings:
+    client: none
+    columns:
+    - admin_ui:
+        order: 0
+        width: 160
+      name: code
+      type: string
+    - admin_ui:
+        order: 1
+        width: 160
+      name: host
+      target: users
+      type: link_single
+    - admin_ui:
+        order: 2
+        width: 160
+      name: name
+      type: string
+    - admin_ui:
+        order: 3
+        width: 160
+      name: held
+      type: date
+    - admin_ui:
+        order: 4
+        width: 160
+      name: roles
+      type: simpleObject
+    - admin_ui:
+        order: 5
+        width: 160
+      name: created
+      type: datetime
+    - admin_ui:
+        order: 6
+        width: 160
+      name: expires
+      type: datetime
+    indexes: []
+    server: full
+    title: Club evenings
+  club_notes:
+    client: none
+    columns:
+    - admin_ui:
+        order: 0
+        width: 160
+      name: speech
+      target: club_speeches
+      type: link_single
+    - admin_ui:
+        order: 1
+        width: 160
+      name: frm
+      type: string
+    - admin_ui:
+        order: 2
+        width: 160
+      name: strong
+      type: string
+    - admin_ui:
+        order: 3
+        width: 160
+      name: better
+      type: string
+    - admin_ui:
+        order: 4
+        width: 160
+      name: created
+      type: datetime
+    indexes: []
+    server: full
+    title: Club notes
+  club_speeches:
+    client: none
+    columns:
+    - admin_ui:
+        order: 0
+        width: 160
+      name: evening
+      target: club_evenings
+      type: link_single
+    - admin_ui:
+        order: 1
+        width: 160
+      name: who
+      type: string
+    - admin_ui:
+        order: 2
+        width: 160
+      name: title
+      type: string
+    - admin_ui:
+        order: 3
+        width: 160
+      name: kind
+      type: string
+    - admin_ui:
+        order: 4
+        width: 160
+      name: green
+      type: number
+    - admin_ui:
+        order: 5
+        width: 160
+      name: amber
+      type: number
+    - admin_ui:
+        order: 6
+        width: 160
+      name: red
+      type: number
+    - admin_ui:
+        order: 7
+        width: 160
+      name: seconds
+      type: number
+    - admin_ui:
+        order: 8
+        width: 160
+      name: key
+      type: string
+    - admin_ui:
+        order: 9
+        width: 160
+      name: pos
+      type: number
+    - admin_ui:
+        order: 10
+        width: 160
+      name: created
+      type: datetime
+    indexes: []
+    server: full
+    title: Club speeches
   error_log:
     client: none
     columns:
@@ -441,6 +577,11 @@ db_schema:
       client_hidden: false
       name: prefs
       type: simpleObject
+    - admin_ui:
+        order: 16
+        width: 120
+      name: clubs_hosted
+      type: number
     indexes: []
     server: full
     title: Users
@@ -511,15 +652,18 @@ native_deps:
     <!-- Prepsto feedback panel: every "Submit feedback" link and button opens it (it is the only feedback channel). No floating button, no cookies, nothing loads until it is opened. Codes: APP_MAKER/prepsto-links.json -->
     <script src="https://prepsto.com/_/theme/widget.js" data-prepsto="8wz7aaf" data-button="false" data-label="Submit feedback" async></script>
     <link rel="stylesheet" href="_/theme/icons.css?v=b7e71cc2d0">
-    <link rel="stylesheet" href="_/theme/app.css?v=d9472f75c4">
+    <link rel="stylesheet" href="_/theme/app.css?v=29c26bd031">
     <script src="_/theme/app-kit.js?v=9ba1c75cc4"></script>
-    <script src="_/theme/mb.js?v=18b2b3e4f1"></script>
-    <script src="_/theme/mb-charts.js?v=b7d54078b6"></script>
-    <script src="_/theme/mb-venue.js?v=82d8aa8807"></script>
+    <script src="_/theme/mb.js?v=d247c73244"></script>
+    <script src="_/theme/mb-charts.js?v=928eaf70a0"></script>
+    <script src="_/theme/mb-venue.js?v=5f63feb78d"></script>
     <script src="_/theme/mb-cam.js?v=8aae4f3449"></script>
-    <script src="_/theme/mb-walk.js?v=444bb5aae9"></script>
+    <script src="_/theme/mb-walk.js?v=0280fbf0f5"></script>
+    <script src="_/theme/mb-deck.js?v=c3230060b9"></script>
+    <script src="_/theme/mb-prep.js?v=52fd24dd5c"></script>
+    <script src="_/theme/mb-lab.js?v=bf84e08a31"></script>
     <script src="_/theme/mb-retake.js?v=615b220231"></script>
-    <script src="_/theme/mb-stage.js?v=fe9a9babff"></script>
+    <script src="_/theme/mb-stage.js?v=96a4cbfb52"></script>
     <script src="_/theme/ark-music.js?v=4ee0f1e082"></script>
 package_name: MrBigStage
 runtime_options:

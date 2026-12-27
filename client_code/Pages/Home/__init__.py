@@ -3,6 +3,7 @@ from anvil.js import window
 
 from ._anvil_designer import HomeTemplate
 from ... import mb, router, state
+from ..Plan import step_href
 
 
 def greet():
@@ -116,8 +117,8 @@ class Home(HomeTemplate):
         self.bd_step.text = r["step"]["text"]
         self.bd_go_text.text = r["step"]["button"]
         go = r["step"]["go"]
-        state.set_attr(self.bd_go, "href", router.href("stage", b["id"] if go == "talk" else go))
-        state.set_attr(self.bd_edit, "href", router.href("talks", b["id"]))
+        state.set_attr(self.bd_go, "href", step_href(go, b["id"]))
+        state.set_attr(self.bd_edit, "href", router.href("plan", b["id"]))
         facts = [state.plural(r["runs"], "run") + " so far"]
         if r.get("best") is not None:
             facts.append("best of the last three: %d" % r["best"])

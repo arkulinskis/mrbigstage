@@ -9,13 +9,13 @@ venue keys, drill keys and part keys.
 # key -> label, weight in the overall Stage Confidence, what it measures, ideal, and the drill that trains it
 PARTS = [
     {"key": "pace", "label": "Pace", "weight": 12, "icon": "gauge",
-     "what": "How fast you speak, in words a minute, and whether you stay steady or rush at the end.",
+     "what": "How fast you speak, estimated from the beats in your voice (never from recognised words), and whether you stay steady or rush at the end.",
      "ideal": "130 to 165 words a minute, about the speed of a good TED talk.", "drill": "metronome"},
     {"key": "pauses", "label": "Pauses", "weight": 11, "icon": "pause",
      "what": "Silences of half a second or more between thoughts: how often, how long, and any long freezes.",
      "ideal": "3 to 16 deliberate pauses a minute, most under two seconds.", "drill": "powerpause"},
     {"key": "fillers", "label": "Fillers", "weight": 13, "icon": "zap",
-     "what": "Hesitation sounds (um, uh, a long \"sooo\"), and filler words if you turn on the transcript.",
+     "what": "Hesitation sounds (um, uh, a long \"sooo\"), heard in the sound itself. Filler words from the transcript are shown to you but never scored: recognition mishears, and accents get misheard most.",
      "ideal": "Fewer than one a minute. Replace each one with a pause.", "drill": "zapper"},
     {"key": "projection", "label": "Projection", "weight": 10, "icon": "volume",
      "what": "How clearly your voice rises above the room, and whether you vary your volume.",
@@ -27,8 +27,8 @@ PARTS = [
      "what": "Your timbre: shakiness in pitch and loudness from moment to moment, and how full and clear (not breathy) your voice is.",
      "ideal": "A calm, resonant voice. Breathe low and slow before you start.", "drill": "warmup"},
     {"key": "endings", "label": "Strong endings", "weight": 8, "icon": "flag",
-     "what": "How your sentences end: rising like a question (uptalk) or fading away (trailing off).",
-     "ideal": "Statements land down and firm, at full volume, all the way to the last word.", "drill": "ladder"},
+     "what": "Whether your sentences stay loud enough to the last word, or fade away. A voice that rises at the end is normal in many accents and languages, so it never counts here.",
+     "ideal": "Full volume all the way to the last word.", "drill": "backrow"},
     {"key": "eyes", "label": "Eye contact", "weight": 11, "icon": "eye",
      "what": "Where your head points (in VR, through your camera, or where you look with the mouse): at the audience or at your notes, how evenly you share left, centre and right, and how often you hold someone's gaze.",
      "ideal": "Over 70 percent of your time on the audience, every section included, 3-second holds.", "drill": "lighthouse"},
@@ -98,7 +98,15 @@ DISTRACTIONS = [
     {"key": "phone", "name": "A phone rings"},
     {"key": "late", "name": "Latecomers walk in"},
     {"key": "leave", "name": "Someone leaves early"},
-    {"key": "feedback", "name": "Microphone squeal"},
+    {"key": "feedback", "name": "The speakers hum"},
+    {"key": "projector", "name": "The projector goes dark"},
+    {"key": "mic", "name": "Your microphone cuts out"},
+    {"key": "question", "name": "A late question at the end"},
+]
+TROUBLES = [
+    {"key": "off", "name": "Off", "blurb": "Nothing goes wrong. Good for a first run."},
+    {"key": "mild", "name": "Mild", "blurb": "Three small things at most, quiet, and only when you take a breath. Press C or \"Calm the room\" to stop them at once."},
+    {"key": "lively", "name": "Lively", "blurb": "Something about twice a minute, at natural moments, never loud and never flashing. Press C or \"Calm the room\" to stop at once."},
 ]
 
 # ------------------------------------------------------------------------------------------------ talk templates
@@ -329,6 +337,10 @@ QUESTIONS = {
         "How will this affect people on my street?", "Who's paying for it?", "Why weren't we consulted earlier?",
         "What's the timeline?", "Can you promise that tonight?", "What can we do to help?",
     ],
+    "late": [   # one more, just when you thought you were done (Things go wrong)
+        "Sorry, one more: could you say the main point again in a sentence?", "I came in late. What did I miss?",
+        "Just quickly: what happens next?", "One last thing: how did you get into this?", "Before we go: what should I do first?",
+    ],
 }
 
 # ------------------------------------------------------------------------------------------------ handbook
@@ -347,7 +359,7 @@ HANDBOOK = [
         ["Write the last line first", "A strong ending is a destination. Know exactly where you'll land, then stop."]]},
     {"key": "voice", "title": "Your voice", "icon": "wave", "tips": [
         ["Pause instead of um", "Every time you feel an um coming, close your mouth and pause. It sounds confident, not lost."],
-        ["Land your sentences", "Let the pitch fall on the last word of a statement. Rising endings sound like questions."],
+        ["Land your sentences", "Keep your breath for the last three words. They are often the ones that matter, and the first to fade."],
         ["Slow down for the important bits", "Speed up for the story, slow right down for the idea. Contrast is what people hear."],
         ["Speak to the back row", "Project from the belly, not the throat. Imagine your voice hitting the back wall."],
         ["Use your range", "Your pitch has an attic and a basement. Visit both, on purpose."]]},
@@ -441,7 +453,7 @@ def rung(n):
 def public():
     """What the browser needs, in one go."""
     return {"parts": PARTS, "bands": [{"min": b[0], "name": b[1], "line": b[2]} for b in BANDS],
-            "venues": VENUES, "moods": MOODS, "prompters": PROMPTERS, "coach": COACH_LEVELS, "distractions": DISTRACTIONS,
+            "venues": VENUES, "moods": MOODS, "prompters": PROMPTERS, "coach": COACH_LEVELS, "distractions": DISTRACTIONS, "troubles": TROUBLES,
             "templates": TEMPLATES, "occasions": OCCASIONS, "sample": SAMPLE_TALK, "drills": DRILLS, "topics": TOPICS,
             "questions": QUESTIONS, "handbook": HANDBOOK, "goals": GOALS, "ladder": LADDER,
             "levels": [{"xp": x, "name": n} for x, n in LEVELS], "badges": BADGES, "nerves": NERVES}

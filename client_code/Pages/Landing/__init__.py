@@ -45,7 +45,7 @@ class Landing(LandingTemplate):
     @handle("", "show")
     def form_show(self, **event_args):
         if self._stage is None:
-            self._stage = window.MB.FrontOfHouse(self.dom_nodes["scene"], {"room": self._room, "onLook": self._looked})
+            self._stage = window.MB.FrontOfHouse(self.dom_nodes["scene"], {"room": self._room, "onLook": self._looked, "onSlide": self._slide})
 
     @handle("", "hide")
     def form_hide(self, **event_args):
@@ -56,6 +56,25 @@ class Landing(LandingTemplate):
     def _looked(self, section):
         words = {1: "The left side is with you.", 2: "The middle is with you.", 3: "The right side is with you."}
         self.dom_nodes["say"].textContent = words.get(section, "Nobody there. Look back at the people.")
+
+    def _slide(self, on):
+        self.dom_nodes["b_slide"].classList.toggle("on", bool(on))
+        self.dom_nodes["b_slide"].setAttribute("aria-pressed", "true" if on else "false")
+        if on:
+            self.dom_nodes["say"].textContent = "Turn round and it is there, sharp. The room is behind you now."
+
+    def slide_click(self, event):
+        if self._stage is not None:
+            on = bool(self._stage.slide())
+            self._slide(on)
+            if not on:
+                self.dom_nodes["say"].textContent = "Back to the people."
+
+    def wrong_click(self, event):
+        if self._stage is not None:
+            said = self._stage.wrong()
+            if said:
+                self.dom_nodes["say"].textContent = said
 
     def _rooms(self):
         self.venues_panel.items = [dict(v, on=v["key"] == self._room) for v in self.c["venues"]]

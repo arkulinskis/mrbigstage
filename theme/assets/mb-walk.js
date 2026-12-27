@@ -4,7 +4,7 @@
          colour = pace · height = how loud · nearer the front edge = eyes on the audience · lit discs = pauses ·
          red pebbles = hesitation sounds · numbered markers = moments. A click on the path gives that second.
    MB.Review(root, {id | src, timeline, moments, text, fillers}) : the path + player + recording; Components/TalkWalk
-   MB.FrontOfHouse(host) -> {room(key), mood(key), applaud()} : the real stage on the landing page, to look around in */
+   MB.FrontOfHouse(host) -> {room(key), mood(key), applaud(), wrong(), slide()} : the real stage on the landing page, to look around in */
 (function () {
   'use strict';
   var MB = window.MB = window.MB || {};
@@ -241,17 +241,21 @@
 
     function transcript(list) {
       var box = q('[data-words]'); if (!box || !list || !list.length) return;
-      var n = 0;
-      box.innerHTML = '<h3>What you said</h3><p class="fine-print">Written down by your browser\\u2019s speech service, kept on this device only, and never perfect. Tap a line to hear it.</p><div class="mw-words"></div>';
+      var n = 0, own = 0;
+      box.innerHTML = '<h3>What you said</h3><p class="fine-print">Written down by the speech service of your browser, kept on this device only, and often wrong, more often with some accents than others. That says nothing about how you speak and never touches a score. Tap a line to hear it.</p><div class="mw-words"></div>';
       var into = box.querySelector('.mw-words');
       wordsOf = list.map(function (p) {
         var b = document.createElement('button'); b.type = 'button'; b.className = 'mw-line';
         var tm = document.createElement('i'); tm.textContent = MB.fmtSecs(p[0]); b.appendChild(tm);
-        var s = document.createElement('span'); MB.markFillers(p[2], opt.fillers).forEach(function (x) { if (x[1]) { var m = document.createElement('mark'); m.textContent = x[0]; s.appendChild(m); n++; } else s.appendChild(document.createTextNode(x[0])); });
+        var s = document.createElement('span'); MB.Prep.ownWords(p[2], opt.own || '').forEach(function (o) {   // the speaker's own names and terms go back in first, with what was heard
+          if (o[1]) { var w = document.createElement('b'); w.textContent = o[0]; s.appendChild(w); if (o[1].toLowerCase() !== o[0].toLowerCase()) { var h = document.createElement('small'); h.textContent = ' (heard as "' + o[1] + '")'; s.appendChild(h); } own++; return; }
+          MB.markFillers(o[0], opt.fillers).forEach(function (x) { if (x[1]) { var m = document.createElement('mark'); m.textContent = x[0]; s.appendChild(m); n++; } else s.appendChild(document.createTextNode(x[0])); });
+        });
         b.appendChild(s); b.onclick = function () { go(p[0] - 0.3, p[1] + 0.3); }; into.appendChild(b);
         return { a: p[0], b: p[1], el: b };
       });
       var c = document.createElement('p'); c.className = 'fine-print'; c.textContent = n ? n + ' marked as filler words from your own list (Profile). "Like" and "actually" can be real words: you decide.' : 'No words from your filler list were heard. Speech services often leave out "um" and "uh", so check the hesitation sounds above too.';
+      if (!own) c.textContent += ' Names or terms written wrong? Add them to your own words (Profile) and they are put right here.';
       box.appendChild(c); box.hidden = false;
     }
     var tapeBox = q('[data-tape]');
@@ -259,9 +263,9 @@
     else if (opt.id) MB.Tapes.get(opt.id).then(function (rec) {
       if (dead) return;
       if (rec && rec.words) transcript(rec.words);
-      if (!rec || !rec.blob) { tapeBox.innerHTML = '<p class="fine-print">No recording of this run in this browser, so the figure walks in silence. Recordings stay on the device that made them (the newest 12). Turn on "Record me" before a run to hear it here.</p>'; if (opt.onSound) opt.onSound(false); return; }
+      if (!rec || !rec.blob) { tapeBox.innerHTML = '<p class="fine-print">No recording of this run in this browser, so the figure walks in silence. Recordings stay on the device that made them (the newest 12, and the first take of each talk). Turn on "Record me" before a run to hear it here.</p>'; if (opt.onSound) opt.onSound(false); return; }
       var video = /^video\//.test(rec.blob.type || ''), el = null;
-      tapeBox.innerHTML = (video ? '<video class="mb-tape-video" playsinline data-aud aria-label="Your recording"></video>' : '') + '<div class="ui-row mw-tape"><span class="fine-print">Your recording is only in this browser. It keeps the newest 12, so download the ones that matter.</span><button type="button" class="ui-btn sm" data-dl>' + UI.icon('down') + 'Download</button><button type="button" class="ui-btn ghost sm" data-deltape>' + UI.icon('trash') + 'Delete recording</button></div>';
+      tapeBox.innerHTML = (video ? '<video class="mb-tape-video" playsinline data-aud aria-label="Your recording"></video>' : '') + '<div class="ui-row mw-tape"><span class="fine-print">Your recording is only in this browser. It keeps the newest 12 and the first take of each talk, so download the ones that matter.</span><button type="button" class="ui-btn sm" data-dl>' + UI.icon('down') + 'Download</button><button type="button" class="ui-btn ghost sm" data-deltape>' + UI.icon('trash') + 'Delete recording</button></div>';
       if (video) el = tapeBox.querySelector('video');
       usePlayer(rec.blob, el);
       tapeBox.querySelector('[data-dl]').onclick = function () { MB.download(rec.blob, opt.title || 'recording'); };
@@ -282,12 +286,13 @@
   /* ------------------------------------------------------------------ the landing page's stage: the real room */
   MB.FrontOfHouse = function (host, opt) {
     opt = opt || {};
-    var T, ctx, venue = null, S = { room: opt.room || 'redcircle', mood: 'neutral' }, look = { yaw: 0, pitch: 0, tx: 0, tp: 0, used: 0 }, handle = null, clapT = 0, gone = false, drag = null, onLook = opt.onLook, sect = 0;
+    var T, ctx, venue = null, S = { room: opt.room || 'redcircle', mood: 'neutral' }, look = { yaw: 0, pitch: 0, tx: 0, tp: 0, used: 0 }, handle = null, clapT = 0, gone = false, drag = null, onLook = opt.onLook, sect = 0, wrongs = 0, darkT = 0, back = false;
     function make() {
       if (venue) { ctx.scene.remove(venue.group); venue.dispose(); }
       var info = MB.C && MB.C.venueBy[S.room], max = info ? info.max : 200;
       venue = MB.Venue(T, { key: S.room, crowd: ctx.small ? Math.min(max, 420) : Math.min(max, 1500), mood: S.mood, houseLights: S.room === 'redcircle' || S.room === 'arena', title: 'Mr Big Stage' });
       venue.crowd.state = 'talk';
+      venue.setSlideImage(sampleSlide()); darkT = 0;
       ctx.scene.add(venue.group); ctx.scene.background = new T.Color(venue.look.bg);
       var c = venue.monitor.tex.ctx; c.fillStyle = '#0b0b0d'; c.fillRect(0, 0, 1024, 576); c.fillStyle = '#e62b1e'; c.beginPath(); c.arc(62, 70, 16, 0, 7); c.fill();
       c.fillStyle = '#f3efe8'; c.textAlign = 'left'; c.textBaseline = 'top'; c.font = '900 96px Archivo, Arial Black, sans-serif';
@@ -295,10 +300,20 @@
       venue.monitor.tex.tex.needsUpdate = true;
       look.pitch = look.tp = venue.flatCam.pitch - 0.1;
     }
+    var pic = null;
+    function sampleSlide() {   // a slide like the ones people really show, drawn here
+      if (pic) return pic;
+      pic = document.createElement('canvas'); pic.width = 1600; pic.height = 900; var x = pic.getContext('2d');
+      x.fillStyle = '#f6f1e7'; x.fillRect(0, 0, 1600, 900); x.fillStyle = '#15130f'; x.textBaseline = 'top'; x.font = '900 104px Archivo, Arial Black, sans-serif'; x.fillText('Your slide,', 90, 90); x.fillText('sharp to the back.', 90, 204);
+      [180, 250, 230, 330, 420].forEach(function (h, i) { x.fillStyle = i === 4 ? '#d9261a' : '#b9b0a0'; x.fillRect(96 + i * 150, 820 - h, 108, h); });
+      x.fillStyle = '#4a443b'; x.font = '500 40px Inter, sans-serif'; ['Load a PDF. It stays', 'in your browser.', 'Your notes go on the', 'monitor at your feet.'].forEach(function (l, i) { x.fillText(l, 960, 470 + i * 58); });
+      return pic;
+    }
+    function turnTo(y) { look.used = 1; look.tx = y; }
     function build(cx) {
       ctx = cx; T = cx.THREE; make();
       var el = cx.el;
-      el.addEventListener('pointerdown', function (e) { if (e.target.closest('button,a')) return; drag = { x: e.clientX, y: e.clientY, yaw: look.tx, p: look.tp }; });
+      el.addEventListener('pointerdown', function (e) { if (e.target.closest('button,a')) return; if (back) { back = false; turnTo(0); if (opt.onSlide) opt.onSlide(false); } drag = { x: e.clientX, y: e.clientY, yaw: look.tx, p: look.tp }; });
       el.addEventListener('pointermove', function (e) {
         if (drag) { look.used = 1; look.tx = Math.max(-1.5, Math.min(1.5, drag.yaw - (e.clientX - drag.x) * 0.0042)); if (e.pointerType === 'mouse') look.tp = Math.max(-0.75, Math.min(0.5, drag.p + (e.clientY - drag.y) * 0.003)); if (cx.still) handle.redraw(); }
       });
@@ -311,6 +326,7 @@
           look.yaw += (look.tx - look.yaw) * k; look.pitch += (look.tp - look.pitch) * k;
           cx.camera.position.set(0, venue.flatCam.y, 0); cx.camera.rotation.set(look.pitch, -look.yaw, 0, 'YXZ');
           var g = venue.gazeOf(cx.camera.getWorldDirection(new T.Vector3())), sec = g >= 1 && g <= 3 ? g : 0;
+          if (darkT && t > darkT) { darkT = 0; venue.projector(true); }
           if (clapT && t > clapT) { clapT = 0; venue.crowd.calm(); }
           venue.update(dt, t, { gaze: sec, q: S.mood === 'warm' ? 0.8 : S.mood === 'tough' ? 0.42 : 0.62, silence: 0, t: 60 });
           if (sec !== sect) { sect = sec; if (onLook) onLook(sec); }
@@ -321,9 +337,24 @@
     Promise.all([MB.three(), MB.content()]).then(function () { if (!gone && host.isConnected && window.ND) handle = ND.stage(host, { fov: 60, camera: [0, 1.68, 0], look: [0, 1.6, -5], build: build }); })
       .catch(function (e) { console.warn('landing stage: drawing kept (' + e.message + ')'); });
     return {
-      room: function (k) { S.room = k; if (ctx) { make(); handle.redraw(); } },
+      room: function (k) { S.room = k; back = false; look.tx = 0; if (opt.onSlide) opt.onSlide(false); if (ctx) { make(); handle.redraw(); } },
       mood: function (m) { S.mood = m; if (ctx) { make(); handle.redraw(); } },
-      turn: function (by) { look.used = 1; look.tx = Math.max(-1.5, Math.min(1.5, look.tx + by)); if (handle) handle.redraw(); },
+      turn: function (by) { if (back) { back = false; look.tx = 0; if (opt.onSlide) opt.onSlide(false); } look.used = 1; look.tx = Math.max(-1.5, Math.min(1.5, look.tx + by)); if (handle) handle.redraw(); },
+      /* one mishap after another, without a sound; answers with what happened, for the caption */
+      wrong: function () {
+        if (!venue) return '';
+        var k = ['phone', 'leave', 'projector', 'late'][wrongs++ % 4];
+        if (k === 'phone') { venue.crowd.fuss(6); return 'A phone lights up and the row looks at it. Finish your sentence, wait, go on.'; }
+        if (k === 'projector') { venue.projector(false); darkT = performance.now() / 1000 + 6; turnTo(venue.screenAt.yaw); look.tp = venue.screenAt.pitch; back = true; if (opt.onSlide) opt.onSlide(true); if (handle) handle.redraw(); return 'The projector goes dark. You know your talk without it.'; }
+        if (back) { back = false; turnTo(0); look.tp = venue.flatCam.pitch - 0.1; if (opt.onSlide) opt.onSlide(false); }
+        if (!venue.crowd.walk(k === 'leave')) return 'Somebody coughs. Nobody will remember it.';
+        if (handle) handle.redraw();
+        return k === 'leave' ? 'Somebody gets up and leaves. It is almost never about you.' : 'Somebody comes in late. A small nod, and on you go.';
+      },
+      slide: function () {
+        if (!venue) return false;
+        back = !back; turnTo(back ? venue.screenAt.yaw : 0); look.tp = back ? venue.screenAt.pitch : venue.flatCam.pitch - 0.1; if (handle) handle.redraw(); return back;
+      },
       applaud: function () { if (!venue) return; venue.crowd.applaud(1, true); clapT = performance.now() / 1000 + 4.5; },
       dispose: function () { gone = true; if (handle) handle.dispose(); }
     };

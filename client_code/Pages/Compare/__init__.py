@@ -1,4 +1,5 @@
 from anvil import *
+from anvil.js import window
 
 from ._anvil_designer import CompareTemplate
 from ... import lifetime, mb, router, state
@@ -6,11 +7,13 @@ from ... import lifetime, mb, router, state
 
 class Compare(CompareTemplate):
     """#compare/<session id>[/<other id>]: two runs of the same talk on one stage (the earlier one in grey), every score
-    and count next to each other, and each skill over all takes. Lifetime access; the server decides (compare_takes)."""
+    and count next to each other, and each skill over all takes. Lifetime access; the server decides (compare_takes).
+    Under it, free for everybody: the before and after clip, made in this browser (theme/assets/mb-lab.js MB.Clip)."""
 
     def __init__(self, args=(), **properties):
         super().__init__(**properties)
         state.heading(self.title, 1)
+        self._clip = None
         self.sid, self.busy = (args[0] if args else ""), True
         for part in (self.offer_part, self.few_part, self.table_part, self.walk_part, self.pickers):
             part.visible = False
@@ -27,6 +30,17 @@ class Compare(CompareTemplate):
             self.own_line.text = "Your takes so far: %s." % ", ".join(str(t["confidence"]) for t in d["takes"][-8:])
         elif d["pair"]:
             self._draw(d)
+
+    @handle("", "show")
+    def form_show(self, **event_args):
+        if self._clip is None:
+            self._clip = window.MB.Clip(self.dom_nodes["clip"], {"take": self.sid})
+
+    @handle("", "hide")
+    def form_hide(self, **event_args):
+        if self._clip is not None:
+            self._clip.dispose()
+            self._clip = None
 
     def _draw(self, d):
         a, b = d["pair"]

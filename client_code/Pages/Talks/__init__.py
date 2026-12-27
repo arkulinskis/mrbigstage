@@ -101,17 +101,45 @@ class Talks(TalksTemplate):
         state.set_control_attr(self.questions_box, "aria-label", "Questions you expect, one per line")
         tpl = c["template_by"].get(t["occasion"])
         self.tips_panel.items = list((tpl or {}).get("tips") or []) + CRAFT
-        self.cards = [{"text": x.get("text") or "", "slide": x.get("slide") or ""} for x in t["cards"]] or [{"text": "", "slide": ""}]
+        state.set_attr(self.plan_link, "href", router.href("plan", t["id"]))
+        self.plan_link.visible = bool(t.get("event_date"))
+        self.cards = [{"text": x.get("text") or "", "slide": x.get("slide") or "", "inside": bool(x.get("inside"))} for x in t["cards"]] or [{"text": "", "slide": ""}]
         self._draw_cards()
 
     def _draw_cards(self, focus=None):
         n = len(self.cards)
-        self.cards_panel.items = [{"i": i, "n": n, "text": cd["text"], "slide": cd["slide"], "page": self} for i, cd in enumerate(self.cards)]
+        self.cards_panel.items = [{"i": i, "n": n, "text": cd["text"], "slide": cd["slide"], "inside": bool(cd.get("inside")), "wedding": self._wedding(), "page": self} for i, cd in enumerate(self.cards)]
         self._times()
         if focus is not None:
             area = anvil.js.get_dom_node(self.cards_panel).querySelector(".tk-c-item:nth-child(%d) textarea" % (focus + 1))
             if area:
                 getattr(area, "focus")()
+
+    # ---- wedding speech: the room should be able to laugh along
+    def _wedding(self):
+        return self.occasion_box.selected_value == "toast" or self.venue_box.selected_value == "wedding"
+
+    def _wedding_part(self):
+        on = self._wedding()
+        self.wedding_part.visible = on
+        if not on:
+            return
+        over = self._secs() - 180
+        self.wedding_line.text = "About %s when you read it aloud. %s" % (mb.fmt_secs(self._secs()), "Three minutes is what a room with full glasses enjoys: %d seconds could go." % round(over) if over > 10
+                                                                         else "Three minutes or less: the room will thank you.")
+        self.three_button.visible = abs(self._target() - 3) > 0.01
+        rows = []
+        for j in window.MB.Prep.jokes(mb.js(self.cards), WPM):
+            signs = " ".join("“%s”: %s" % (s.words, s.why) for s in j.signs)
+            rows.append({"head": "Card %d, about %d seconds%s" % (int(j.i) + 1, j.secs, ". You marked it as an inside joke" if j.marked else ""),
+                         "why": (signs + " " if signs else "") + ("Over 20 seconds is long for people who weren't there: say in one line who and where, or cut it." if j.long else "Short enough. One line on who and where lets everybody in.")})
+        self.inside_panel.items = rows
+        self.inside_none.visible = not rows
+
+    @handle("three_button", "click")
+    def three_button_click(self, **event_args):
+        self.target_box.text = "3"
+        self.target_box_change()
 
     def cards_changed(self, redraw=True):
         self._set_dirty()
@@ -138,9 +166,13 @@ class Talks(TalksTemplate):
         except (TypeError, ValueError):
             return float(self.talk["target_min"] or 5)
 
+    def _secs(self):
+        return sum(words(x["text"]) for x in self.cards) / float(WPM) * 60 + len(self.cards) * 2.5
+
     def _times(self):
         w = sum(words(x["text"]) for x in self.cards)
-        secs = w / float(WPM) * 60 + len(self.cards) * 2.5
+        secs = self._secs()
+        self._wedding_part()
         tgt = self._target() * 60
         self.time.text = mb.fmt_secs(secs)
         over, ok = secs > tgt * 1.1, secs > tgt * 0.7
@@ -176,10 +208,12 @@ class Talks(TalksTemplate):
     @handle("occasion_box", "change")
     def occasion_box_change(self, **event_args):
         self._set_dirty()
+        self._draw_cards()
 
     @handle("venue_box", "change")
     def venue_box_change(self, **event_args):
         self._set_dirty()
+        self._draw_cards()
 
     @handle("date_box", "change")
     def date_box_change(self, **event_args):
@@ -217,6 +251,7 @@ class Talks(TalksTemplate):
             self.dirty = False
             window.removeEventListener("beforeunload", self._unload)
             self.talk = r["talk"]
+            self.plan_link.visible = bool(self.talk.get("event_date"))
             if r.get("warning"):
                 state.toast(r["warning"], "error")
             else:
