@@ -1528,3 +1528,5 @@ label.st-btn { cursor: pointer; } label.st-btn:focus-within { outline: 3px solid
 .fh-b.on { background: #f3efe8; color: #0b0b0d; }
 .mw-words small { color: var(--c-muted); }
 @media print { .ui-header, .ui-footer, .ui-tabbar { display: none; } }
+/* Labels as heading and lead line (Plan, Evening): the same air as the plain h1 + p of the other pages, and a back link on the text edge */
+.pp .anvil-role-page-title { margin-bottom: 10px; } .pp .anvil-role-pp-lead { margin-bottom: 22px; } .pp-back .ui-btn.ghost.sm { margin-left: -14px; }
