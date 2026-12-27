@@ -1470,7 +1470,7 @@ label.st-btn { cursor: pointer; } label.st-btn:focus-within { outline: 3px solid
 .st-deck { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 16px; align-items: center; } .st-deck canvas { width: 100%; height: auto; background: #000; border-radius: 8px; }
 .st-deck b, .st-deck span { display: block; overflow-wrap: anywhere; } .st-deck span { color: #a8a199; font-size: .88rem; } .st-deckb { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } .st-deckb .st-btn { min-height: 40px; padding: 8px 12px; }
 .st-notes { display: grid; gap: 10px; margin-top: 14px; max-height: 340px; overflow-y: auto; } .st-notes label { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; align-items: start; } .st-notes canvas { width: 100%; height: auto; background: #000; border-radius: 6px; } .st-notes textarea { min-height: 68px; }
-.st-panel.peek { background: none; place-items: end center; } .st-panel.peek .st-card > :not([data-slides]) { display: none; } .st-panel.peek .st-card { padding: 16px 20px; }
+.st-panel.peek { background: none; place-items: end center; } .st-panel.peek .st-card > :not([data-slides]) { display: none; } .st-panel.peek .st-card { padding: 16px 20px; margin: auto auto 0; }
 .st-dis { margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0 18px; } .st-dis[hidden] { display: none; } .st-extras { display: grid; }
 .st-cuecard.pv { padding: 14px 16px 12px; } .st-pv { display: grid; grid-template-columns: 168px minmax(0, 1fr) 112px; gap: 14px; align-items: start; } .st-pv canvas { width: 100%; height: auto; background: #000; border-radius: 6px; } .st-cuecard .st-off { color: #6d675f; font-weight: 500; }
 /* something goes wrong */

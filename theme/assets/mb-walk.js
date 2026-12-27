@@ -286,7 +286,7 @@
   /* ------------------------------------------------------------------ the landing page's stage: the real room */
   MB.FrontOfHouse = function (host, opt) {
     opt = opt || {};
-    var T, ctx, venue = null, S = { room: opt.room || 'redcircle', mood: 'neutral' }, look = { yaw: 0, pitch: 0, tx: 0, tp: 0, used: 0 }, handle = null, clapT = 0, gone = false, drag = null, onLook = opt.onLook, sect = 0, wrongs = 0, darkT = 0, back = false;
+    var T, ctx, venue = null, S = { room: opt.room || 'redcircle', mood: 'neutral' }, look = { yaw: 0, pitch: 0, tx: 0, tp: 0, used: 0 }, handle = null, clapT = 0, gone = false, drag = null, onLook = opt.onLook, sect = 0, wrongs = 0, darkT = 0, back = false, told = 0;
     function make() {
       if (venue) { ctx.scene.remove(venue.group); venue.dispose(); }
       var info = MB.C && MB.C.venueBy[S.room], max = info ? info.max : 200;
@@ -309,6 +309,7 @@
       x.fillStyle = '#4a443b'; x.font = '500 40px Inter, sans-serif'; ['Load a PDF. It stays', 'in your browser.', 'Your notes go on the', 'monitor at your feet.'].forEach(function (l, i) { x.fillText(l, 960, 470 + i * 58); });
       return pic;
     }
+    function slideAt() { return venue.screenAt.yaw - (host.clientWidth > 1000 ? 0.42 : 0); }   // beside the headline on a wide screen, not behind it
     function turnTo(y) { look.used = 1; look.tx = y; }
     function build(cx) {
       ctx = cx; T = cx.THREE; make();
@@ -329,7 +330,7 @@
           if (darkT && t > darkT) { darkT = 0; venue.projector(true); }
           if (clapT && t > clapT) { clapT = 0; venue.crowd.calm(); }
           venue.update(dt, t, { gaze: sec, q: S.mood === 'warm' ? 0.8 : S.mood === 'tough' ? 0.42 : 0.62, silence: 0, t: 60 });
-          if (sec !== sect) { sect = sec; if (onLook) onLook(sec); }
+          if (sec !== sect) { sect = sec; if (onLook && !back && performance.now() > told) onLook(sec); }
         },
         dispose: function () { if (venue) venue.dispose(); }
       };
@@ -343,17 +344,18 @@
       /* one mishap after another, without a sound; answers with what happened, for the caption */
       wrong: function () {
         if (!venue) return '';
+        told = performance.now() + 6000;   // the caption about it stays up; where you look can wait
         var k = ['phone', 'leave', 'projector', 'late'][wrongs++ % 4];
         if (k === 'phone') { venue.crowd.fuss(6); return 'A phone lights up and the row looks at it. Finish your sentence, wait, go on.'; }
-        if (k === 'projector') { venue.projector(false); darkT = performance.now() / 1000 + 6; turnTo(venue.screenAt.yaw); look.tp = venue.screenAt.pitch; back = true; if (opt.onSlide) opt.onSlide(true); if (handle) handle.redraw(); return 'The projector goes dark. You know your talk without it.'; }
+        if (k === 'projector') { venue.projector(false); darkT = performance.now() / 1000 + 6; turnTo(slideAt()); look.tp = venue.screenAt.pitch; back = true; if (opt.onSlide) opt.onSlide(true); if (handle) handle.redraw(); return 'The projector goes dark. You know your talk without it.'; }
         if (back) { back = false; turnTo(0); look.tp = venue.flatCam.pitch - 0.1; if (opt.onSlide) opt.onSlide(false); }
-        if (!venue.crowd.walk(k === 'leave')) return 'Somebody coughs. Nobody will remember it.';
+        if (!venue.crowd.walk(k === 'leave')) { venue.crowd.fuss(6); return 'Another phone lights up. Same answer: wait, then go on.'; }
         if (handle) handle.redraw();
         return k === 'leave' ? 'Somebody gets up and leaves. It is almost never about you.' : 'Somebody comes in late. A small nod, and on you go.';
       },
       slide: function () {
         if (!venue) return false;
-        back = !back; turnTo(back ? venue.screenAt.yaw : 0); look.tp = back ? venue.screenAt.pitch : venue.flatCam.pitch - 0.1; if (handle) handle.redraw(); return back;
+        back = !back; turnTo(back ? slideAt() : 0); look.tp = back ? venue.screenAt.pitch : venue.flatCam.pitch - 0.1; if (handle) handle.redraw(); return back;
       },
       applaud: function () { if (!venue) return; venue.crowd.applaud(1, true); clapT = performance.now() / 1000 + 4.5; },
       dispose: function () { gone = true; if (handle) handle.dispose(); }
