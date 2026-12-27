@@ -244,7 +244,7 @@ class Talks(TalksTemplate):
             return None
         r = state.call("save_talk", self.talk["id"], {
             "title": title, "occasion": self.occasion_box.selected_value, "target_min": self._target(),
-            "venue": self.venue_box.selected_value, "cards": [x for x in self.cards if x["text"].strip()],
+            "venue": self.venue_box.selected_value, "cards": [x for x in self.cards if words(x["text"])],
             "event_date": self.date_box.date.isoformat() if self.date_box.date else None,
             "questions": [x.strip() for x in (self.questions_box.text or "").split("\n") if x.strip()]})
         if r:

@@ -37,9 +37,10 @@ class Plan(PlanTemplate):
         left = t.get("days_left")
         n = sum(1 for x in p if x["key"] != "day")
         self.title.text = "The way to “%s”" % t["title"]
+        rest = left is not None and len(p) <= left   # a day without a session exists
         self.lead.text = "Pick the day you speak. You get a plan that fits the days left." if not p else \
-            "It's today. Nothing left to rehearse." if left == 0 else "%s left, %s. The other days are free on purpose." % (
-                state.plural(left, "day"), state.plural(n, "short session"))
+            "It's today. Nothing left to rehearse." if left == 0 else "%s left, %s.%s" % (
+                state.plural(left, "day"), state.plural(n, "short session"), " The other days are free on purpose." if rest else "")
         self.plan_panel.items = [dict(x, now=x["day"] == 0, href=step_href(x["step"]["go"], t["id"]), button=x["step"]["button"], when="Today" if x["day"] == 0 else "Tomorrow" if x["day"] == 1 else
                                       str(window.MB.fmtDate(x["date"] + "T12:00:00", mb.js({"weekday": "short", "day": "numeric", "month": "short"})))) for x in p]
         self.after.visible = bool(p)

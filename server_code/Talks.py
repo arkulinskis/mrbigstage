@@ -152,7 +152,7 @@ def plan(r, rows=None):
     if left >= 2:
         todo = _todo(r, len(rows), max(scores[-3:]) if scores else 0, pressure, qa, rows)
         days = list(range(1 if done_today else 0, left - 1))   # free days before the easy one
-        k = min(len(todo), len(days), 1 + (len(days) * 2 + 2) // 3)   # about two days in three at most, so there is rest
+        k = min(len(todo), (len(days) * 2 + 2) // 3)   # about two days in three at most, so there is rest
         order = [t["key"] for t in todo[:k]]
         natural = ["first", "whole", "drill", "opening", "questions", "nonotes", "pressure", "stand"]
         chosen = sorted([t for t in todo if t["key"] in order], key=lambda t: natural.index(t["key"]))

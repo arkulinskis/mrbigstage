@@ -351,6 +351,8 @@ for days in (0, 1, 2, 5, 12, 60):
     assert pl[-1]["key"] == "day" and pl[-1]["day"] == days, pl
     if days:
         assert pl[-2]["key"] == "easy" and pl[-2]["day"] == days - 1
+    if days >= 5:
+        assert len(pl) <= days, "a longer plan leaves free days"
     assert len({p["day"] for p in pl}) == len(pl) and [p["day"] for p in pl] == sorted(p["day"] for p in pl) and len(pl) <= 10
 bad(call("set_talk_date", tk["id"], (today - dt.timedelta(days=3)).isoformat()))
 bad(call("set_talk_date", tk["id"], "soon"))

@@ -86,7 +86,7 @@
         // never start in the clause before, nor on a joining word
         var lead = hit.s.slice(at, hit.at), cut = Math.max(lead.lastIndexOf(', '), lead.lastIndexOf('; '), lead.lastIndexOf(': ')); if (cut >= 0) at += cut + 2;
         var join; while ((join = /^(?:and|that|but|which|et|que|mais|qui) /i.exec(hit.s.slice(at, hit.at)))) at += join[0].length; }
-      out.push({ k: r.k, who: r.who, about: r.about, q: r.q.replace('%s', function () { return clip(hit.s, at, r.n || 11); }), from: hit.s, hint: r.hint });
+      out.push({ k: r.k, who: r.who, about: r.about, q: r.q.replace('%s', function () { return clip(hit.s, at, r.n || 11).replace(/ (?:and|or|et|ou)(?: \S+){0,2}…$/, '…'); }), from: hit.s, hint: r.hint });
     });
     var t = term(list, lang);
     if (t) out.push({ k: 'term', who: 0, about: TERM[lang].about, q: TERM[lang].q.replace('%s', function () { return t.word; }), from: t.from, hint: TERM[lang].hint });

@@ -185,9 +185,10 @@
     }
     function make() {
       hush(); drop();
-      var s = sets[cur], two = [s.first, s.last], ac = new (window.AudioContext || window.webkitAudioContext)(), dest = ac.createMediaStreamDestination(), type = clipType();
+      var s = sets[cur], two = [s.first, s.last], ac = new (window.AudioContext || window.webkitAudioContext)(), dest = ac.createMediaStreamDestination(), late = ac.createDelay(0.2), type = clipType();
       var cv = document.createElement('canvas'); cv.width = W; cv.height = H; var x = cv.getContext('2d'), J = job = { off: false };
       box.innerHTML = '<div class="cl"><h2>Making your clip</h2><p role="status" data-say>Getting both recordings ready…</p><div class="cl-view"></div><button type="button" class="ui-btn ghost" data-stopclip>Stop</button></div>';
+      late.delayTime.value = 0.03; late.connect(dest);   // drawing a frame takes about this long: measured with a flash and a beep, the picture came 16 to 64 ms after its sound
       cv.className = 'cl-out'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'The clip while it is made'); box.querySelector('.cl-view').appendChild(cv);
       var say = box.querySelector('[data-say]'), els = [], rec = null, bits = [];
       function bye() { document.removeEventListener('visibilitychange', hid); els.forEach(function (e) { try { e.pause(); URL.revokeObjectURL(e.src); e.removeAttribute('src'); e.load(); } catch (er) {} }); if (ac.state !== 'closed') ac.close(); if (job === J) job = null; }
@@ -207,7 +208,7 @@
       }
       Promise.all(two.map(function (t, i) {
         var el = document.createElement(/^video\//.test(t.blob.type) ? 'video' : 'audio'); el.playsInline = true; el.preload = 'auto'; el.src = URL.createObjectURL(t.blob); els[i] = el;
-        ac.createMediaElementSource(el).connect(dest);
+        ac.createMediaElementSource(el).connect(late);
         var P = MB.Player(null, el);   // finds the length of recordings that carry none
         return P.ready.then(function (ok) { if (!ok) throw new Error('One of the recordings cannot be played in this browser.'); return new Promise(function (r) { el.addEventListener('seeked', r, { once: true }); el.currentTime = at[i]; setTimeout(r, 4000); }); })
           .then(function () { return el.tagName === 'VIDEO' && el.videoWidth ? null : peaks(ac, t.blob); });

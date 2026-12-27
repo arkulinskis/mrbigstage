@@ -162,7 +162,10 @@ def club_start(name, iso=None):
 
 @tables.in_transaction
 def _start(me, name, held):
-    a = allowed(me)   # read inside, so two clicks can't both use the free evening
+    me = app_tables.users.get_by_id(me.get_id())   # read again in here: the row from outside keeps old values, and two clicks would both use the free evening
+    if me is None:
+        return C.fail("Please sign in again.")
+    a = allowed(me)
     if not a["can"]:
         return C.fail("Your free evening is used. The club pack opens as many as you like, for one payment.")
     if len(app_tables.club_evenings.search(host=me)) >= MAX_OPEN:
