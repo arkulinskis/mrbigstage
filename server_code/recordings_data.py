@@ -17,11 +17,11 @@ def also(user):
 TRACKS = [
     ("hand-nerves", "hand-nerves-7baaed6e", 0, "Before you go on", "en", 57, 0, "drills/handbook"),
     ("hand-structure", "hand-structure-23ad804b", 0, "Shape your talk", "en", 45, 0, "drills/handbook"),
-    ("hand-voice", "hand-voice-fc5fcf61", 0, "Your voice", "en", 49, 0, "drills/handbook"),
+    ("hand-voice", "hand-voice-a3c114ab", 0, "Your voice", "en", 50, 0, "drills/handbook"),
     ("hand-body", "hand-body-8aea442d", 0, "Body and eyes", "en", 46, 0, "drills/handbook"),
     ("hand-qa", "hand-qa-cb9e8ea2", 0, "Questions and answers", "en", 38, 0, "drills/handbook"),
     ("hand-after", "hand-after-9a5bbc98", 0, "After the talk", "en", 36, 0, "drills/handbook"),
-    ("parts", "parts-8ac53970", 0, "What makes a good talk", "en", 182, 1, "drills/handbook"),
+    ("parts", "parts-68670a7d", 0, "What makes a good talk", "en", 195, 1, "drills/handbook"),
     ("talk-idea", "talk-idea-204ef900", 1, "Big-idea talk", "en", 79, 0, ""),
     ("talk-lightning", "talk-lightning-a5718d95", 1, "Lightning talk", "en", 50, 0, ""),
     ("talk-toast", "talk-toast-89b74e24", 1, "Wedding toast", "en", 52, 0, ""),
