@@ -23,6 +23,7 @@ PAGES = {
     "stage": (None, "On stage"),       # talk ids need an account: Pages/Stage sends guests to sign in itself
     "report": (None, "Report"),        # report/guest is the guest preview (this tab only); others need an account
     "compare": ("user", "Compare takes"),
+    "audio": (None, "Listen to the course"),
     "profile": ("user", "Your profile"),
     "plan": ("user", "Countdown plan"),
     "openings": (None, "Opening line lab"),
@@ -69,6 +70,9 @@ def _form(name):
     if name == "compare":
         from .Pages.Compare import Compare
         return Compare
+    if name == "audio":
+        from .Pages.Audio import Audio
+        return Audio
     if name == "profile":
         from .Pages.Profile import Profile
         return Profile
