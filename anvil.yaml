@@ -582,6 +582,12 @@ db_schema:
         width: 120
       name: clubs_hosted
       type: number
+    - admin_ui:
+        order: 17
+        width: 200
+      client_hidden: true
+      name: remembered_logins
+      type: simpleObject
     indexes: []
     server: full
     title: Users
