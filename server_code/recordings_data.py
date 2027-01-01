@@ -5,7 +5,9 @@ COURSE = "mrbigstage"
 GROUPS = [
     "Handbook",
     "Talk templates",
-    "Drills"
+    "Drills",
+    "First principles",
+    "The principle behind each lesson"
 ]
 
 
@@ -15,7 +17,7 @@ def also(user):
 
 
 TRACKS = [
-    ("hand-nerves", "hand-nerves-7baaed6e", 0, "Before you go on", "en", 57, 0, "drills/handbook"),
+    ("hand-nerves", "hand-nerves-d61dab80", 0, "Before you go on", "en", 60, 0, "drills/handbook"),
     ("hand-structure", "hand-structure-23ad804b", 0, "Shape your talk", "en", 45, 0, "drills/handbook"),
     ("hand-voice", "hand-voice-a3c114ab", 0, "Your voice", "en", 50, 0, "drills/handbook"),
     ("hand-body", "hand-body-8aea442d", 0, "Body and eyes", "en", 46, 0, "drills/handbook"),
@@ -45,4 +47,15 @@ TRACKS = [
     ("drill-qa", "drill-qa-07a92877", 2, "Hot Seat Q and A", "en", 10, 0, "drills"),
     ("drill-toastdrill", "drill-toastdrill-9fb1639e", 2, "Raise a Glass", "en", 27, 0, "drills"),
     ("ladder", "ladder-122266df", 2, "The courage ladder", "en", 110, 0, "ladder"),
+    ("pr-en-00", "pr-en-00-dae01d84", 3, "The first principles of speaking to an audience", "en", 129, 0, "principles"),
+    ("pr-en-01-one-sentence-home", "pr-en-01-one-sentence-home-d6ab8b1b", 3, "One sentence goes home", "en", 72, 0, "principles"),
+    ("pr-en-02-leave-time-to-think", "pr-en-02-leave-time-to-think-984547cd", 3, "Leave time to think", "en", 76, 0, "principles"),
+    ("pr-en-03-give-it-to-somebody", "pr-en-03-give-it-to-somebody-ec1672a4", 3, "Give it to somebody", "en", 76, 0, "principles"),
+    ("pr-en-04-last-word-last-row", "pr-en-04-last-word-last-row-55717781", 3, "Last word, last row", "en", 74, 0, "principles"),
+    ("pr-en-05-practise-the-real-thing", "pr-en-05-practise-the-real-thing-30150b41", 3, "Practise the real thing", "en", 80, 0, "principles"),
+    ("pr-en-06-change-one-thing", "pr-en-06-change-one-thing-e6bf2ad1", 3, "Change one thing", "en", 79, 0, "principles"),
+    ("pr-en-99-sort", "pr-en-99-sort-a76557dd", 3, "Principle, rule or value?", "en", 195, 0, "principles"),
+    ("prh-drills-handbook", "prh-drills-handbook-5648aec4", 4, "Before you go on", "en", 28, 0, "pr:drills/handbook"),
+    ("prh-drills", "prh-drills-505106a2", 4, "The Power Pause", "en", 26, 0, "pr:drills"),
+    ("prh-ladder", "prh-ladder-fcbc0f64", 4, "The courage ladder", "en", 27, 0, "pr:ladder"),
 ]

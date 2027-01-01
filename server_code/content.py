@@ -347,7 +347,7 @@ QUESTIONS = {
 HANDBOOK = [
     {"key": "nerves", "title": "Before you go on", "icon": "lungs", "tips": [
         ["Name the feeling", "Say \"I'm excited\" instead of \"I'm calm\". Nerves and excitement are the same body state; the label changes how you perform."],
-        ["Breathe in a box", "In for 4, hold 4, out for 4, hold 4, four times. A long exhale tells your nervous system it's safe."],
+        ["Breathe in a box", "In for 4, hold 4, out for 4, hold 4, four times. Slow, even breathing calms the body. If you have less time, make each breath out longer than the breath in."],
         ["Shake it out", "Shake your hands, roll your shoulders, yawn on purpose. It releases the tension that makes voices shake."],
         ["Memorise the first 30 seconds", "Fear peaks at the start. Know your opening cold, and the rest follows."],
         ["Arrive early, own the space", "Walk the stage, find your spot, look at the back row. In MrBigStage, stand on the red circle before you start."]]},

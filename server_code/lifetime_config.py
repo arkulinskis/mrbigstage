@@ -18,7 +18,7 @@ FREE = [
     "Your first club evening, and every evening for members",
 ]
 PAID = [
-    "30 recordings: the course read aloud, 22 minutes",
+    "41 recordings: the course read aloud, 37 minutes",
     "Every moment in every run, each with what to try",
     "Compare any two takes of a talk side by side",
     "Each skill over all the takes of one talk",
